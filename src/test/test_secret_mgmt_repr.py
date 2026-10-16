@@ -23,6 +23,7 @@ import secret_mgmt.bdba
 import secret_mgmt.blackduck
 import secret_mgmt.delivery_db
 import secret_mgmt.github
+import secret_mgmt.http
 import secret_mgmt.oauth_cfg
 import secret_mgmt.oci_registry
 import secret_mgmt.ppms
@@ -37,6 +38,10 @@ _FIELD_OVERRIDES = {
         'api_url': 'https://dummy',
         'client_id': 'dummy',
         'type': secret_mgmt.oauth_cfg.OAuthCfgTypes.OAUTH,
+    },
+    secret_mgmt.http.HTTP: {
+        'certificate': 'dummy-cert',
+        'private_key': 'dummy-key',
     },
 }
 
@@ -75,6 +80,9 @@ def _init_with_secret(cls, secret_field: str):
         (secret_mgmt.delivery_db.DeliveryDB, 'password'),
         (secret_mgmt.github.GitHubApp, 'private_key'),
         (secret_mgmt.github.GitHub, 'auth_token'),
+        (secret_mgmt.http.HTTP, 'password'),
+        (secret_mgmt.http.HTTP, 'identity_token'),
+        (secret_mgmt.http.HTTP, 'private_key'),
         (secret_mgmt.oauth_cfg.OAuthCfg, 'client_secret'),
         (secret_mgmt.oci_registry.OciRegistry, 'password'),
         (secret_mgmt.ppms.PPMS, 'password'),
