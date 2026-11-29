@@ -12,7 +12,7 @@
   internalChecksFilter: 'strict',
   minimumReleaseAge: '7 days',
   branchPrefix: 'renovate/',
-  prConcurrentLimit: 5,
+  prConcurrentLimit: 0,
   prHourlyLimit: 0,
   automerge: false,
   automergeType: 'pr',
@@ -23,6 +23,14 @@
   lockFileMaintenance: {
     automerge: true,
   },
+  // Placeholder image values (null:null, odg-core:latest) in these files cause
+  // deps to attempt Docker Hub lookups that fail with 401. The values are
+  // runtime-substituted and have no upstream to track.
+  ignorePaths: [
+    'charts/delivery-service/values.yaml',
+    'charts/extensions/values.yaml',
+    'Dockerfile.debug',
+  ],
   customManagers: [
     {
       customType: 'regex',

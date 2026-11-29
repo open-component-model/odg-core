@@ -1,0 +1,81 @@
+name: Deps
+on:
+  schedule:
+    - cron: '17 */2 * * *'
+  pull_request:
+    branches:
+      - master
+    paths:
+      - .github/renovate.json5
+      - .github/workflows/deps.ayml
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+    inputs:
+      dryRun:
+        description: Report what would change without pushing or opening PRs
+        type: boolean
+        default: false
+
+# Write-enabled runs (schedule, push, dispatch) queue in one group: two of them
+# would push the same branches and the loser fails its --force-with-lease. Each
+# dry-run — every pull request, and a dispatch that asks for one — gets its own
+# group, it writes nothing and must not queue behind or cancel a real run.
+concurrency:
+  group: deps-${{ (github.event_name == 'pull_request' || inputs.dryRun) && format('dry-{0}', github.ref) || 'write' }}
+  cancel-in-progress: false
+  # Without this GitHub keeps one pending run per group and cancels the older one.
+  queue: max
+
+permissions:
+  contents: read
+
+env:
+  # Compatibility mode: deps translates the Renovate config in memory instead of
+  # reading a .deps.yaml, so .github/renovate.json5 stays the single source of
+  # truth. A Renovate file name here turns --renovate on.
+  DEPS_CONFIG: .github/renovate.json5
+
+jobs:
+  deps:
+    runs-on: ubuntu-latest
+    environment:
+      name: automation
+      deployment: false
+    steps:
+      - name: Generate GitHub App token
+        if: ${{ github.event_name != 'pull_request' && !inputs.dryRun }}
+        id: generate_token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.DEPS_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.DEPS_BOT_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          # Push update branches and create the commits through the API, so GitHub signs them.
+          permission-contents: write
+          # Maintain the dependency dashboard issue.
+          permission-issues: write
+          # Open, update and close dependency-update PRs.
+          permission-pull-requests: write
+          # Bump action SHAs in .github/workflows/*.
+          permission-workflows: write
+          # Read check runs and commit statuses for the automerge fallback.
+          permission-checks: read
+          permission-statuses: read
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name != 'pull_request' && github.ref || '' }}
+          token: ${{ steps.generate_token.outputs.token || secrets.GITHUB_TOKEN }}
+      - name: Install uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - name: Run
+        uses: jakobmoellerdev/deps@cf551b3c460a904f3f626b9d5c9c5654f7d13e35 # v0.19.0
+        with:
+          version: v0.19.0
+          token: ${{ steps.generate_token.outputs.token || secrets.GITHUB_TOKEN }}
+          dry-run: ${{ (github.event_name == 'pull_request' || inputs.dryRun) && 'true' || 'false' }}
+          max-new-prs: '0'
+          show-skipped: 'true'
+          log-level: info
