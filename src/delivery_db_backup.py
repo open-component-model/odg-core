@@ -1,10 +1,10 @@
-import atexit
 import collections.abc
 import datetime
 import hashlib
 import os
 import subprocess
 import tarfile
+import tempfile
 
 import cnudie.purge
 import oci.auth
@@ -18,8 +18,6 @@ import structlog
 import version
 
 import ctx_util
-import k8s.logging
-import k8s.util
 import lookups
 import odg.extensions_cfg
 import odg.logging_cfg
@@ -31,7 +29,6 @@ import secret_mgmt
 import secret_mgmt.oci_registry
 
 logger = structlog.get_logger(__name__)
-k8s.logging.configure_kubernetes_logging()
 odg.logging_cfg.configure_logging()
 odg.telemetry.configure_telemetry()
 
@@ -268,21 +265,7 @@ def main():
         ),
     )
     namespace = parsed_arguments.k8s_namespace
-
     secret_factory = ctx_util.secret_factory()
-    kubernetes_api = k8s.util.kubernetes_api(kubeconfig_path=parsed_arguments.kubeconfig)
-
-    k8s.logging.init_logging_thread(
-        service=odg.extensions_cfg.Services.DELIVERY_DB_BACKUP,
-        namespace=namespace,
-        kubernetes_api=kubernetes_api,
-    )
-    atexit.register(
-        k8s.logging.log_to_crd,
-        service=odg.extensions_cfg.Services.DELIVERY_DB_BACKUP,
-        namespace=namespace,
-        kubernetes_api=kubernetes_api,
-    )
 
     logger.info('creating delivery-db backup')
 
@@ -327,7 +310,8 @@ def main():
     else:
         component_version = initial_version
 
-    outfile = os.path.abspath('./delivery-db-backup.tar')
+    # root filesystem is read-only at runtime; tmp is a writable emptyDir mount
+    outfile = os.path.join(tempfile.gettempdir(), 'delivery-db-backup.tar')
 
     if os.path.exists(outfile):
         logger.info('local backup present already, skipping creation')
