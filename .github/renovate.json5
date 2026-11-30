@@ -12,7 +12,11 @@
   internalChecksFilter: 'strict',
   minimumReleaseAge: '7 days',
   branchPrefix: 'renovate/',
-  prConcurrentLimit: 5,
+  gitAuthor: 'odg-bot-renovate[bot] <363089063+odg-bot-renovate[bot]@users.noreply.github.com>',
+  gitIgnoredAuthors: [
+    '363089063+odg-bot-renovate[bot]@users.noreply.github.com',
+  ],
+  prConcurrentLimit: 0,
   prHourlyLimit: 0,
   automerge: false,
   automergeType: 'pr',
@@ -83,6 +87,16 @@
       ],
       automerge: true,
       minimumReleaseAge: null,
+    },
+  ],
+  customManagers: [
+    {
+      // Track the Renovate version used in the workflow
+      customType: 'regex',
+      managerFilePatterns: ['.github/workflows/renovate.yml'],
+      matchStrings: ["renovate-version:\\s*'(?<currentValue>[^'@]+)(?:@(?<currentDigest>sha256:[a-f0-9]+))?'"],
+      depNameTemplate: 'ghcr.io/renovatebot/renovate',
+      datasourceTemplate: 'docker',
     },
   ],
 }
