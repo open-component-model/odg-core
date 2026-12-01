@@ -113,7 +113,7 @@ wheels = [
 
 [[package]]
 name = "aiohttp-devtools"
-version = "1.1.2"
+version = "1.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -122,9 +122,9 @@ dependencies = [
     { name = "pygments" },
     { name = "watchfiles" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ae/91/4e65d0a09fb2d13aa587d50d2ceb72335db5b22adac2106bf7da0d601b63/aiohttp-devtools-1.1.2.tar.gz", hash = "sha256:aae66fc9dd36b6c13e1ca381004dfaa4db6ba0dd50764c8ae3a49c1ed43f9587", size = 38327, upload-time = "2023-12-07T17:02:57.429Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/67/1b/3b23d562108c1ef8118daea5fc70adf7d592da78f58b0d51ab5e0796f2c5/aiohttp_devtools-1.2.0.tar.gz", hash = "sha256:918b9a4d5ee26f345ae46584c3977d9a4e363e160ec4b26b18e30b799cb82518", size = 54200, upload-time = "2026-11-22T21:27:37.452Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e6/f7/65968b2654aa699bf09aa5409170774e11e5f702e448ddfb0084cf9577da/aiohttp_devtools-1.1.2-py38.py39.py310.py311-none-any.whl", hash = "sha256:d8545e217146df97459b3765fd786c98d0851c79d56162ad8d4145f719ab0391", size = 31854, upload-time = "2023-12-07T17:02:55.446Z" },
+    { url = "https://files.pythonhosted.org/packages/60/b7/3b779b8e97e666e17f8d3e3033f11b7931dc8fb59be4fa9c0f05a88f304c/aiohttp_devtools-1.2.0-py311.py312.py313-none-any.whl", hash = "sha256:e88755f6468f2b78e57a6ddfff1668ceaa0b491a6e4bc7fe962223cf81d3631d", size = 42398, upload-time = "2026-11-22T21:27:36.404Z" },
 ]
 
 [[package]]
@@ -1678,7 +1678,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "aiohttp-devtools", specifier = "==1.1.2" },
+    { name = "aiohttp-devtools", specifier = "==1.2.0" },
     { name = "bandit", specifier = "==1.9.4" },
     { name = "greenlet", specifier = "==3.5.6" },
     { name = "pytest", specifier = "==9.2.0" },
