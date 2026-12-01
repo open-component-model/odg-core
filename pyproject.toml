@@ -25,7 +25,7 @@ dependencies = [
     "greenlet==3.5.6",
     "jsonpath-ng==1.16.0",
     "jsonschema==4.26.0",
-    "kubernetes==36.0.3",
+    "kubernetes==37.0.3",
     "mako==1.4.3",
     "prometheus_client==0.26.0",
     "psycopg[binary]==3.3.9",
