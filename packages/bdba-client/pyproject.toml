@@ -12,7 +12,7 @@ name = "bdba-client"
 version = "0.0.0"
 requires-python = ">=3.14"
 dependencies = [
-    "cachecontrol==0.14.4",
+    "cachecontrol==0.15.0",
     "dacite==1.9.2",
     "python-dateutil==2.9.0.post0",
     "requests==2.34.2",

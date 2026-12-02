@@ -1,53 +1,145 @@
 name: Renovate
 on:
   schedule:
-    - cron: '17 */2 * * *' # every 2 hours (odd minute, off the :00 rush)
-  # Run after every merge to the default branch so renovate rebases /
-  # automerges its PRs before they go stale.
-  push:
-    branches:
-      - master
+    - cron: '17 */2 * * *'
   pull_request:
     branches:
       - master
     paths:
       - .github/workflows/renovate.yml
       - .github/renovate.json5
+  push:
+    branches:
+      - master
   workflow_dispatch:
     inputs:
       repoCache:
-        description: 'Repository cache: enabled (use + update), disabled (skip), reset (discard old, start fresh)'
+        description: enabled (use + update), disabled (skip), reset (discard old, start fresh)
         type: choice
         default: enabled
         options: [ enabled, disabled, reset ]
       ignoreSchedule:
-        description: 'Ignore renovate schedule settings'
+        description: Ignore renovate schedule settings
         type: boolean
         default: false
       logLevel:
-        description: 'Log level'
+        description: Log level
         type: choice
         default: info
         options: [ info, debug ]
-      useOdgbotCredentials:
-        description: 'Use GitHub App credentials if configured (else: GITHUB_TOKEN)'
+      dryRun:
+        description: Report what would change without pushing or opening PRs
         type: boolean
-        default: true
+        default: false
+
+# Write-enabled runs (schedule, push, dispatch) queue in one group: two of them
+# would push the same branches and the loser fails its --force-with-lease. Each
+# dry-run — every pull request, and a dispatch that asks for one — gets its own
+# group, it writes nothing and must not queue behind or cancel a real run.
+concurrency:
+  group: deps-${{ (github.event_name == 'pull_request' || inputs.dryRun) && format('dry-{0}', github.ref) || 'write' }}
+  cancel-in-progress: false
+  # Without this GitHub keeps one pending run per group and cancels the older one.
+  queue: max
 
 permissions:
   contents: read
 
+env:
+  CACHE_DIR: /tmp/renovate/cache/renovate/repository
+  CACHE_KEY_PREFIX: renovate-cache
+
 jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/renovate.json5
+      - name: Create validator script
+        run: |
+          cat > renovate-config-validator.sh <<'EOF'
+          #!/bin/bash
+          renovate-config-validator "$RENOVATE_CONFIG_FILE"
+          EOF
+          chmod +x renovate-config-validator.sh
+      - name: Validate Renovate config
+        uses: renovatebot/github-action@6ade2f452bcca36cb9f578a9ca21cb1f16894fa5 # v48.0.1
+        env:
+          RENOVATE_CONFIG_FILE: .github/renovate.json5
+        with:
+          docker-cmd-file: renovate-config-validator.sh
+          renovate-version: 45.5.0@sha256:a02545f35c7762624cab9357ae9f4bea296bd1e5eb8b0ba55e2feb649bad6677
+          token: ${{ secrets.GITHUB_TOKEN }}
+
   renovate:
-    uses: open-component-model/.github/.github/workflows/renovate.yml@857bbac9dd3d579085a59aa0b06e2e8139c8a187 # v1
-    secrets: inherit
-    with:
-      repository: ${{ github.repository }}
-      # Override for forks:
-      # centralConfig: alexbass01/open-component-model-github@v1
-      repoCache: ${{ inputs.repoCache || 'enabled' }}
-      ignoreSchedule: ${{ github.event_name == 'workflow_dispatch' && inputs.ignoreSchedule }}
-      logLevel: ${{ inputs.logLevel || 'info' }}
-      useOdgbotCredentials: ${{ github.event_name != 'workflow_dispatch' || inputs.useOdgbotCredentials }}
-      # Pull requests validate the config via a read-only dry-run.
-      dryRun: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    needs:
+      - validate
+    environment:
+      name: renovate
+      deployment: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/renovate.json5
+      - name: Restore renovate cache
+        if: (inputs.repoCache || 'enabled') == 'enabled'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CACHE_DIR }}
+          key: ${{ env.CACHE_KEY_PREFIX }}-${{ github.repository_id }}-${{ github.run_id }}
+          restore-keys: ${{ env.CACHE_KEY_PREFIX }}-${{ github.repository_id }}-
+      - name: Fix cache directory permissions
+        if: (inputs.repoCache || 'enabled') != 'disabled'
+        run: |
+          set -euxo pipefail
+          sudo mkdir -p "$CACHE_DIR"
+          sudo chown -R 12021:0 /tmp/renovate/
+      - name: Generate GitHub App token
+        if: ${{ github.event_name != 'pull_request' && !inputs.dryRun }}
+        id: generate_token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RENOVATE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_BOT_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          # Push update branches and create the commits through the API, so GitHub signs them.
+          permission-contents: write
+          # Maintain the dependency dashboard issue.
+          permission-issues: write
+          # Open, update and close dependency-update PRs.
+          permission-pull-requests: write
+          # Bump action SHAs in .github/workflows/*.
+          permission-workflows: write
+          # Write check runs and commit statuses
+          permission-checks: write
+          permission-statuses: write
+      - name: Ensure dry-run without write-capable token
+        if: ${{ github.event_name == 'pull_request' || inputs.dryRun }}
+        run: echo "RENOVATE_DRY_RUN=extract" >> "$GITHUB_ENV"
+      - name: Run
+        uses: renovatebot/github-action@6ade2f452bcca36cb9f578a9ca21cb1f16894fa5 # v48.0.1
+        with:
+          env-regex: |
+            ^(?:RENOVATE_\w+|LOG_LEVEL|GITHUB_COM_TOKEN|NODE_OPTIONS|(?:HTTPS?|NO)_PROXY|(?:https?|no)_proxy)$
+          token: ${{ steps.generate_token.outputs.token || secrets.GITHUB_TOKEN }}
+          renovate-version: 45.5.0-full@sha256:e74b1688ec70afb8fae62aa9845f73f2c239d3c76f6197aea4caca0887e34d79
+        env:
+          RENOVATE_ONBOARDING: 'false'
+          RENOVATE_PLATFORM: github
+          RENOVATE_PLATFORM_COMMIT: enabled
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          RENOVATE_REPOSITORY_CACHE: ${{ inputs.repoCache || 'enabled' }}
+          RENOVATE_FORCE: ${{ inputs.ignoreSchedule && '{"schedule":null}' || '' }}
+          LOG_LEVEL: ${{ inputs.logLevel || 'info' }}
+      - name: Save renovate cache
+        if: ${{ github.event_name != 'pull_request' && !inputs.dryRun && inputs.repoCache != 'disabled' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CACHE_DIR }}
+          key: ${{ env.CACHE_KEY_PREFIX }}-${{ github.repository_id }}-${{ github.run_id }}
