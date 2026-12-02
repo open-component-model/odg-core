@@ -522,7 +522,11 @@ class TestDeletePath:
         request.json = AsyncMock(return_value={'entries': [copy.deepcopy(raw)]})
         request.__getitem__ = MagicMock(
             side_effect=lambda k: (
-                session if k == consts.REQUEST_DB_SESSION else (_ for _ in ()).throw(KeyError(k))
+                session
+                if k == consts.REQUEST_DB_SESSION
+                else 'test-user'
+                if k == consts.REQUEST_USER_ID
+                else (_ for _ in ()).throw(KeyError(k))
             ),
         )
 
@@ -930,3 +934,54 @@ class TestStrictStr:
         result = odg.model.ArtefactMetadata.from_dict(raw)
         assert isinstance(result.data, odg.model.VulnerabilityFinding)
         assert result.data.package_version is None
+
+
+class TestFillMeta:
+    _FROZEN = datetime.datetime(2025, 6, 1, 12, 0, 0, tzinfo=datetime.timezone.utc)
+    _FROZEN_ISO = _FROZEN.isoformat()
+
+    def _raw(self, meta_overrides: dict | None = None) -> dict:
+        raw = _artefact_envelope(
+            odg.model.Datatype.VULNERABILITY_FINDING,
+            {
+                'package_name': 'curl',
+                'package_version': '8.0.0',
+                'severity': 'LOW',
+                'cve': 'CVE-2025-1',
+                'cvss_score': 1.0,
+            },
+        )
+        raw['meta'].pop('creation_date', None)
+        if meta_overrides:
+            raw['meta'].update(meta_overrides)
+        return raw
+
+    def _fill(self, raw: dict, user_id: str | None = 'user-1') -> dict:
+        with patch('metadata.datetime') as mock_dt:
+            mock_dt.datetime.now.return_value = self._FROZEN
+            mock_dt.UTC = datetime.UTC
+            return metadata._fill_meta(raw, user_id=user_id)
+
+    def test_creation_date_set_to_server_time(self):
+        result = self._fill(self._raw())
+        assert result['meta']['creation_date'] == self._FROZEN_ISO
+
+    def test_creation_date_always_overwritten(self):
+        result = self._fill(self._raw({'creation_date': '2020-01-01T00:00:00'}))
+        assert result['meta']['creation_date'] == self._FROZEN_ISO
+
+    def test_last_update_set_to_server_time(self):
+        result = self._fill(self._raw({'last_update': '2020-01-01T00:00:00'}))
+        assert result['meta']['last_update'] == self._FROZEN_ISO
+
+    def test_author_set_from_user_id(self):
+        result = self._fill(self._raw(), user_id='alice')
+        assert result['meta']['author'] == 'alice'
+
+    def test_author_overwritten_on_second_call(self):
+        result = self._fill(self._raw({'author': 'original-author'}), user_id='updater')
+        assert result['meta']['author'] == 'updater'
+
+    def test_author_none_when_no_user_id(self):
+        result = self._fill(self._raw(), user_id=None)
+        assert result['meta']['author'] is None

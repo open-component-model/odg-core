@@ -368,6 +368,7 @@ class ResponsibleAssigneeModes(enum.StrEnum):
 class Metadata:
     datasource: str
     type: str
+    author: str | None = None
     creation_date: datetime.datetime | str = None
     last_update: datetime.datetime | str | None = None
     responsibles: list[UserIdentity] | None = None
