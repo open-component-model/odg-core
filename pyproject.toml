@@ -8,7 +8,7 @@ description = "Mandatory system internals for the Open Delivery Gear"
 requires-python = ">=3.14"
 dynamic = ["version"]
 dependencies = [
-    "bdba-client==0.15.0",
+    "bdba-client==0.16.0",
     "odg-client==0.18.0",
     "aiohttp==3.14.5",
     "aiohttp-swagger3==0.10.0",
