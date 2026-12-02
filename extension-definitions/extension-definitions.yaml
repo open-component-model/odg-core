@@ -21,6 +21,14 @@ installation:
     helm_chart_name: delivery-service
     value: delivery-service.${base_url}
     value_type: python-string-template
+  - helm_attribute: envVars.BASE_URL
+    helm_chart_name: delivery-service
+    value: https://delivery-service.${base_url}
+    value_type: python-string-template
+  - helm_attribute: envVars.ALLOW_ORIGINS
+    helm_chart_name: delivery-service
+    value: https://delivery-dashboard.${base_url}
+    value_type: python-string-template
   - helm_attribute: target_namespace
     helm_chart_name: delivery-service
     value: ${target_namespace}
@@ -66,6 +74,23 @@ installation:
   - helm_attribute: fullnameOverride
     helm_chart_name: postgresql
     value: delivery-db
+    value_type: literal
+  # tighten the delivery-db network policy: only the DB's own pods and
+  # same-namespace pods labelled delivery-db-client=true (delivery-service,
+  # access-manager, cache-manager, delivery-db-backup) may connect; DB egress
+  # restricted to DNS and read-replicas. Pairs with odg.labels.dbClient in
+  # the odg-core charts. Rollout: the lockdown lands with the database chart
+  # reconcile while the client labels arrive with the workload rollouts of
+  # the same release — delivery-service pods (and CronJob pods started
+  # between the two) lose database access until they restart. Accept the
+  # short window, or ship the labels one release ahead to avoid it.
+  - helm_attribute: primary.networkPolicy.allowExternal
+    helm_chart_name: postgresql
+    value: false
+    value_type: literal
+  - helm_attribute: primary.networkPolicy.allowExternalEgress
+    helm_chart_name: postgresql
+    value: false
     value_type: literal
   - helm_attribute: namespaceOverride
     helm_chart_name: postgresql
@@ -146,7 +171,7 @@ installation:
     value: '"true"'
     value_type: literal
   - default: ''
-    helm_attribute: otlpEndpoint
+    helm_attribute: global.otlpEndpoint
     helm_chart_name: extensions
     value: ${otlp_endpoint}
     value_type: python-string-template
@@ -176,7 +201,7 @@ installation:
     value: true
     value_type: literal
   - default: ''
-    helm_attribute: otlpEndpoint
+    helm_attribute: global.otlpEndpoint
     helm_chart_name: extensions
     value: ${otlp_endpoint}
     value_type: python-string-template
@@ -212,7 +237,7 @@ installation:
     value: ${artefact_enumerator}
     value_type: python-string-template
   - default: ''
-    helm_attribute: otlpEndpoint
+    helm_attribute: global.otlpEndpoint
     helm_chart_name: extensions
     value: ${otlp_endpoint}
     value_type: python-string-template
@@ -248,7 +273,7 @@ installation:
     value: ${cache_manager}
     value_type: python-string-template
   - default: ''
-    helm_attribute: otlpEndpoint
+    helm_attribute: global.otlpEndpoint
     helm_chart_name: extensions
     value: ${otlp_endpoint}
     value_type: python-string-template
@@ -284,7 +309,7 @@ installation:
     value: ${access_manager}
     value_type: python-string-template
   - default: ''
-    helm_attribute: otlpEndpoint
+    helm_attribute: global.otlpEndpoint
     helm_chart_name: extensions
     value: ${otlp_endpoint}
     value_type: python-string-template
@@ -320,7 +345,7 @@ installation:
     value: '"true"'
     value_type: literal
   - default: ''
-    helm_attribute: otlpEndpoint
+    helm_attribute: global.otlpEndpoint
     helm_chart_name: extensions
     value: ${otlp_endpoint}
     value_type: python-string-template
@@ -356,7 +381,7 @@ installation:
     value: '"true"'
     value_type: literal
   - default: ''
-    helm_attribute: otlpEndpoint
+    helm_attribute: global.otlpEndpoint
     helm_chart_name: extensions
     value: ${otlp_endpoint}
     value_type: python-string-template
@@ -391,7 +416,7 @@ installation:
     value: '"true"'
     value_type: literal
   - default: ''
-    helm_attribute: otlpEndpoint
+    helm_attribute: global.otlpEndpoint
     helm_chart_name: extensions
     value: ${otlp_endpoint}
     value_type: python-string-template
@@ -427,7 +452,7 @@ installation:
     value: '"true"'
     value_type: literal
   - default: ''
-    helm_attribute: otlpEndpoint
+    helm_attribute: global.otlpEndpoint
     helm_chart_name: extensions
     value: ${otlp_endpoint}
     value_type: python-string-template
@@ -463,7 +488,7 @@ installation:
     value: '"true"'
     value_type: literal
   - default: ''
-    helm_attribute: otlpEndpoint
+    helm_attribute: global.otlpEndpoint
     helm_chart_name: extensions
     value: ${otlp_endpoint}
     value_type: python-string-template
@@ -499,7 +524,7 @@ installation:
     value: '"true"'
     value_type: literal
   - default: ''
-    helm_attribute: otlpEndpoint
+    helm_attribute: global.otlpEndpoint
     helm_chart_name: extensions
     value: ${otlp_endpoint}
     value_type: python-string-template
@@ -535,7 +560,7 @@ installation:
     value: ${delivery_db_backup}
     value_type: python-string-template
   - default: ''
-    helm_attribute: otlpEndpoint
+    helm_attribute: global.otlpEndpoint
     helm_chart_name: extensions
     value: ${otlp_endpoint}
     value_type: python-string-template
@@ -571,7 +596,7 @@ installation:
     value: ${ghas}
     value_type: python-string-template
   - default: ''
-    helm_attribute: otlpEndpoint
+    helm_attribute: global.otlpEndpoint
     helm_chart_name: extensions
     value: ${otlp_endpoint}
     value_type: python-string-template
@@ -606,7 +631,7 @@ installation:
     value: '"true"'
     value_type: literal
   - default: ''
-    helm_attribute: otlpEndpoint
+    helm_attribute: global.otlpEndpoint
     helm_chart_name: extensions
     value: ${otlp_endpoint}
     value_type: python-string-template
@@ -642,7 +667,7 @@ installation:
     value: '"true"'
     value_type: literal
   - default: ''
-    helm_attribute: otlpEndpoint
+    helm_attribute: global.otlpEndpoint
     helm_chart_name: extensions
     value: ${otlp_endpoint}
     value_type: python-string-template
@@ -677,7 +702,7 @@ installation:
     value: '"true"'
     value_type: literal
   - default: ''
-    helm_attribute: otlpEndpoint
+    helm_attribute: global.otlpEndpoint
     helm_chart_name: extensions
     value: ${otlp_endpoint}
     value_type: python-string-template
@@ -718,7 +743,7 @@ installation:
     value: ${sla_report}
     value_type: python-string-template
   - default: ''
-    helm_attribute: otlpEndpoint
+    helm_attribute: global.otlpEndpoint
     helm_chart_name: extensions
     value: ${otlp_endpoint}
     value_type: python-string-template

@@ -39,6 +39,8 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ .Chart.Name }}
+      securityContext:
+        {{- include "odg.podSecurityContext" . | nindent 8 }}
       containers:
         - name: {{ $podName }}
           image: {{ include "image" .Values.global.image }}
@@ -48,7 +50,7 @@ spec:
             - -m
             - codeql
           securityContext:
-            allowPrivilegeEscalation: false
+            {{- include "odg.containerSecurityContext" . | nindent 12 }}
           env:
             - name: SECRET_FACTORY_PATH
               value: /secrets
@@ -65,6 +67,8 @@ spec:
             {{- include "odg.otelEnv" . | nindent 12 }}
             {{- include "odg.otelResourceAttrs" . | nindent 12 }}
           volumeMounts:
+            - name: tmp
+              mountPath: /tmp
             - name: github
               mountPath: /secrets/github
             - name: github-app
@@ -78,22 +82,24 @@ spec:
               readOnly: true
           lifecycle:
             preStop:
-              exec:
-                command:
-                  - sleep
-                  - "60"
+              sleep:
+                seconds: 60
           {{- with (.Values.deployment).resources }}
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}
       volumes:
+        - name: tmp
+          emptyDir: {}
         - name: github
           secret:
             secretName: secret-factory-github
+            defaultMode: 288 # octal 0440: owner+group read-only
             optional: true
         - name: github-app
           secret:
             secretName: secret-factory-github-app
+            defaultMode: 288 # octal 0440: owner+group read-only
             optional: true
         - name: extensions-cfg
           configMap:
@@ -105,16 +111,4 @@ spec:
           configMap:
             name: ocm-repo-mappings
 ---
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: allow-egress-from-codeql
-  namespace: {{ .Values.target_namespace | default .Release.Namespace }}
-spec:
-  podSelector:
-    matchLabels:
-      app: {{ $podName }}
-  policyTypes:
-    - Egress
-  egress:
-    - {}  # Allows all egress traffic to any destination and port
+{{- include "odg.netpol.egress" (list $podName . (dict "internet" true)) }}
