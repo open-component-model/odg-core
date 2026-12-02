@@ -816,7 +816,7 @@ wheels = [
 
 [[package]]
 name = "gardener-cicd-libs"
-version = "1.2872.0"
+version = "1.2879.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cachecontrol" },
@@ -856,7 +856,7 @@ dependencies = [
     { name = "yamllint" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5d/ce/58c6058b03bde58fcc60f09f5974e503bc138f1e3606e649fa710fb14b47/gardener_cicd_libs-1.2872.0-py3-none-any.whl", hash = "sha256:6a41dc095ca53add964057054e268654e30ee2309c097c514d65643b6c7aa9a9", size = 274663, upload-time = "2026-11-10T14:13:22.214Z" },
+    { url = "https://files.pythonhosted.org/packages/68/98/356facf5495661cf8b6e90c1027d66c0d5c921bf9233ddc090b40dab52ff/gardener_cicd_libs-1.2879.0-py3-none-any.whl", hash = "sha256:9e0a0a0e419c17f08ccff9f52fa66e0e3d9f119ea652915a3dd62f46b6da940d", size = 289644, upload-time = "2026-11-24T13:58:41.308Z" },
 ]
 
 [[package]]
@@ -875,7 +875,7 @@ wheels = [
 
 [[package]]
 name = "gardener-ocm"
-version = "1.2872.0"
+version = "1.2885.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cachetools" },
@@ -889,7 +889,7 @@ dependencies = [
     { name = "semver" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1f/4c/8d748e82ea23adb3dbace6815393e81767a7831f48ba371085aca961fb95/gardener_ocm-1.2872.0-py3-none-any.whl", hash = "sha256:75a5dd9bbff16a163e1567759bf08994e5bcd7b27650c20a53a92f4ac98a1e21", size = 176990, upload-time = "2026-11-10T14:13:26.785Z" },
+    { url = "https://files.pythonhosted.org/packages/8e/d4/7c79507faf9391b6a428edb7f95212249c691c53211782380d967f27de10/gardener_ocm-1.2885.0-py3-none-any.whl", hash = "sha256:cc59263a931166afe7dc08d8807ff16535be03555119c40adb928ada93fd186c", size = 177668, upload-time = "2026-12-02T08:58:17.133Z" },
 ]
 
 [[package]]
@@ -1669,7 +1669,7 @@ requires-dist = [
     { name = "cyclonedx-python-lib", specifier = "==11.12.0" },
     { name = "dacite", specifier = "==1.9.3" },
     { name = "dataclasses-json", specifier = "==0.6.7" },
-    { name = "gardener-cicd-libs", specifier = "==1.2872.0" },
+    { name = "gardener-cicd-libs", specifier = "==1.2879.0" },
     { name = "github3-py", specifier = "==4.0.1" },
     { name = "greenlet", specifier = "==3.5.6" },
     { name = "jsonpath-ng", specifier = "==1.16.0" },
