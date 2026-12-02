@@ -24,7 +24,7 @@ Severity is taken from the vulnerability finding each violation references, with
 | Severity | Violations |
 |----|----:|
 % for emoji, severity, count in severity_rows:
-| ${emoji} ${severity} | ${count} |
+| ${emoji} ${severity | h} | ${count} |
 % endfor
 </details>
 

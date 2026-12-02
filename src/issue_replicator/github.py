@@ -115,14 +115,24 @@ class FindingGroup:
 
 def _sanitise_md_table_cell(value: object) -> str:
     # `value` may be any JSON-derived type (dict, list, int, ...), so stringify first
-    return re.sub(r'[|`]', lambda m: f'\\{m.group()}', str(value))
+    s = re.sub(r'[\r\n]+', ' ', str(value))
+    return s.replace('|', '\\|').replace('`', '\\`')
+
+
+def _code_span(value: object) -> str:
+    """Wrap value in a GFM code span, choosing delimiters that survive embedded backticks."""
+    s = re.sub(r'[\r\n]+', ' ', str(value)).replace('|', '&#124;')
+    runs = re.findall(r'`+', s)
+    delimiter = '`' * (max((len(r) for r in runs), default=0) + 1)
+    return f'{delimiter}{s}{delimiter}'
 
 
 def _artefact_to_str(
     artefact: odg.model.ComponentArtefactId,
 ) -> str:
     id_str = '<br>'.join(
-        f'{html.escape(k)}: {html.escape(v)}' for k, v in artefact.as_dict_repr().items()
+        f'{html.escape(k).replace("|", "&#124;")}: {html.escape(v).replace("|", "&#124;")}'
+        for k, v in artefact.as_dict_repr().items()
     )
 
     if not id_str:
@@ -406,11 +416,7 @@ def crypto_summary(
         finding_group: FindingGroup,
     ) -> str:
         return '<br/>'.join(
-            sorted(
-                f'`{_sanitise_md_table_cell(name)}`'
-                for name in aggregated_finding.finding.data.asset.names
-                if name
-            ),
+            sorted(_code_span(name) for name in aggregated_finding.finding.data.asset.names if name),
         )
 
     finding_table_callback = {
@@ -702,16 +708,15 @@ def _redact_secret(
 ) -> str:
     """
     Returns a redacted representation of `secret`, keeping the first and last `visible_chars`
-    characters visible and replacing the middle with `***<number-redacted-chars>***`. Characters
-    that would break a markdown table cell are escaped in the visible portions.
+    characters visible and masking the middle. Characters that would break a markdown table
+    cell are escaped in the visible portions.
     """
     if len(secret) <= visible_chars * 2:
-        return f'***{len(secret)}***'
+        return '***'
 
-    redacted_count = len(secret) - visible_chars * 2
     return (
         f'{_sanitise_md_table_cell(secret[:visible_chars])}'
-        f'***{redacted_count}***'
+        f'***'
         f'{_sanitise_md_table_cell(secret[-visible_chars:])}'
     )
 
@@ -739,11 +744,9 @@ def ghas_summary(
         )
 
     finding_table_callback = {
-        'Secret Type': lambda f, _: f'`{_sanitise_md_table_cell(f.finding.data.secret_type)}`',
-        'Secret': lambda f, _: f'`{_redact_secret(f.finding.data.secret)}`',
-        'Display Name': lambda f, _: (
-            f'`{_sanitise_md_table_cell(f.finding.data.secret_type_display_name)}`'
-        ),  # noqa: E501
+        'Secret Type': lambda f, _: _code_span(f.finding.data.secret_type),
+        'Secret': lambda f, _: _code_span(_redact_secret(f.finding.data.secret)),
+        'Display Name': lambda f, _: _code_span(f.finding.data.secret_type_display_name),  # noqa: E501
         'Location(s)': lambda f, g: _locations_str(f.finding.data.locations),
         'Alert Details': lambda f, _: f'[Alert]({f.finding.data.html_url})',
         'Severity': lambda f, g: _severity_str(
@@ -754,8 +757,8 @@ def ghas_summary(
     }
 
     historical_table_callback = {
-        'Secret Type': lambda f, _: f'`{_sanitise_md_table_cell(f.finding.data.secret_type)}`',
-        'Secret': lambda f, _: f'`{_redact_secret(f.finding.data.secret)}`',
+        'Secret Type': lambda f, _: _code_span(f.finding.data.secret_type),
+        'Secret': lambda f, _: _code_span(_redact_secret(f.finding.data.secret)),
         'Severity': lambda f, g: _severity_str(
             aggregated_finding=f,
             finding_group=g,
@@ -865,7 +868,7 @@ def ip_summary(
         finding_group: FindingGroup,
     ) -> str:
         return ', <br/>'.join(
-            f'`{_sanitise_md_table_cell(package_version)}`'
+            _code_span(package_version)
             for package_version in sorted(
                 aggregated_finding.finding.data.package_version,
                 key=util.version_sorting_key,
@@ -877,7 +880,7 @@ def ip_summary(
         finding_group: FindingGroup,
     ) -> str:
         return ', <br/>'.join(
-            f'`{_sanitise_md_table_cell(license.name)}`'
+            _code_span(license.name)
             for license in sorted(
                 aggregated_finding.finding.data.license,
                 key=lambda license: license.name,
@@ -897,7 +900,7 @@ def ip_summary(
         )
 
     finding_table_callback = {
-        'Affected Package': lambda f, _: f'`{_sanitise_md_table_cell(f.finding.data.package_name)}`',
+        'Affected Package': lambda f, _: _code_span(f.finding.data.package_name),
         'Package Version(s)': package_versions_str,
         'License(s)': licenses_str,
         'Policy Violation(s)': policy_violations_str,
@@ -909,7 +912,7 @@ def ip_summary(
     }
 
     historical_table_callback = {
-        'Affected Package': lambda f, _: f'`{_sanitise_md_table_cell(f.finding.data.package_name)}`',
+        'Affected Package': lambda f, _: _code_span(f.finding.data.package_name),
         'Package Version(s)': package_versions_str,
         'License(s)': licenses_str,
         'Policy Violation(s)': policy_violations_str,
@@ -1080,11 +1083,9 @@ def license_summary(
     sprint: sm.Sprint | None = None,
 ) -> tuple[str, str, str]:
     finding_table_callback = {
-        'Affected Package': lambda f, _: f'`{_sanitise_md_table_cell(f.finding.data.package_name)}`',
-        'Package Version': lambda f, _: (
-            f'`{_sanitise_md_table_cell(f.finding.data.package_version)}`'
-        ),  # noqa: E501
-        'License': lambda f, _: f'`{_sanitise_md_table_cell(f.finding.data.license.name)}`',
+        'Affected Package': lambda f, _: _code_span(f.finding.data.package_name),
+        'Package Version': lambda f, _: _code_span(f.finding.data.package_version),  # noqa: E501
+        'License': lambda f, _: _code_span(f.finding.data.license.name),
         'Severity': lambda f, g: _severity_str(
             aggregated_finding=f,
             finding_group=g,
@@ -1093,11 +1094,9 @@ def license_summary(
     }
 
     historical_table_callback = {
-        'Affected Package': lambda f, _: f'`{_sanitise_md_table_cell(f.finding.data.package_name)}`',
-        'Package Version': lambda f, _: (
-            f'`{_sanitise_md_table_cell(f.finding.data.package_version)}`'
-        ),  # noqa: E501
-        'License': lambda f, _: f'`{_sanitise_md_table_cell(f.finding.data.license.name)}`',
+        'Affected Package': lambda f, _: _code_span(f.finding.data.package_name),
+        'Package Version': lambda f, _: _code_span(f.finding.data.package_version),  # noqa: E501
+        'License': lambda f, _: _code_span(f.finding.data.license.name),
         'Severity': lambda f, g: _severity_str(
             aggregated_finding=f,
             finding_group=g,
@@ -1143,11 +1142,9 @@ def malware_summary(
     sprint: sm.Sprint | None = None,
 ) -> tuple[str, str, str]:
     finding_table_callback = {
-        'Malware': lambda f, _: f'`{_sanitise_md_table_cell(f.finding.data.finding.malware)}`',
-        'Filename': lambda f, _: f'`{_sanitise_md_table_cell(f.finding.data.finding.filename)}`',
-        'Content Digest': lambda f, _: (
-            f'`{_sanitise_md_table_cell(f.finding.data.finding.content_digest)}`'
-        ),  # noqa: E501
+        'Malware': lambda f, _: _code_span(f.finding.data.finding.malware),
+        'Filename': lambda f, _: _code_span(f.finding.data.finding.filename),
+        'Content Digest': lambda f, _: _code_span(f.finding.data.finding.content_digest),  # noqa: E501
         'Severity': lambda f, g: _severity_str(
             aggregated_finding=f,
             finding_group=g,
@@ -1156,7 +1153,7 @@ def malware_summary(
     }
 
     historical_table_callback = {
-        'Malware': lambda f, _: f'`{_sanitise_md_table_cell(f.finding.data.finding.malware)}`',
+        'Malware': lambda f, _: _code_span(f.finding.data.finding.malware),
         'Severity': lambda f, g: _severity_str(
             aggregated_finding=f,
             finding_group=g,
@@ -1194,13 +1191,9 @@ def osid_summary(
     sprint: sm.Sprint | None = None,
 ) -> tuple[str, str, str]:
     finding_table_callback = {
-        'OS Name': lambda f, _: f'`{_sanitise_md_table_cell(f.finding.data.osid.NAME)}`',
-        'Detected Version': lambda f, _: (
-            f'`{_sanitise_md_table_cell(f.finding.data.osid.VERSION_ID)}`'
-        ),  # noqa: E501
-        'Greatest Version': lambda f, _: (
-            f'`{_sanitise_md_table_cell(f.finding.data.greatest_version)}`'
-        ),  # noqa: E501
+        'OS Name': lambda f, _: _code_span(f.finding.data.osid.NAME),
+        'Detected Version': lambda f, _: _code_span(f.finding.data.osid.VERSION_ID),  # noqa: E501
+        'Greatest Version': lambda f, _: _code_span(f.finding.data.greatest_version),  # noqa: E501
         'Issue Text': lambda f, _: _sanitise_md_table_cell(f.finding.data.status_description),
         'Severity': lambda f, g: _severity_str(
             aggregated_finding=f,
@@ -1210,10 +1203,8 @@ def osid_summary(
     }
 
     historical_table_callback = {
-        'OS Name': lambda f, _: f'`{_sanitise_md_table_cell(f.finding.data.osid.NAME)}`',
-        'Detected Version': lambda f, _: (
-            f'`{_sanitise_md_table_cell(f.finding.data.osid.VERSION_ID)}`'
-        ),  # noqa: E501
+        'OS Name': lambda f, _: _code_span(f.finding.data.osid.NAME),
+        'Detected Version': lambda f, _: _code_span(f.finding.data.osid.VERSION_ID),  # noqa: E501
         'Severity': lambda f, g: _severity_str(
             aggregated_finding=f,
             finding_group=g,
@@ -1357,7 +1348,7 @@ def vulnerability_summary(
         finding_group: FindingGroup,
     ) -> str:
         return ', <br/>'.join(
-            f'`{_sanitise_md_table_cell(package_version)}`'
+            _code_span(package_version)
             for package_version in sorted(
                 aggregated_finding.finding.data.package_version,
                 key=util.version_sorting_key,
@@ -1365,9 +1356,9 @@ def vulnerability_summary(
         )
 
     finding_table_callback = {
-        'Affected Package': lambda f, _: f'`{_sanitise_md_table_cell(f.finding.data.package_name)}`',
-        'CVE': lambda f, _: f'`{_sanitise_md_table_cell(f.finding.data.cve)}`',
-        'CVE Score': lambda f, _: f'`{_sanitise_md_table_cell(f.finding.data.cvss_score)}`',
+        'Affected Package': lambda f, _: _code_span(f.finding.data.package_name),
+        'CVE': lambda f, _: _code_span(f.finding.data.cve),
+        'CVE Score': lambda f, _: _code_span(f.finding.data.cvss_score),
         'Severity': lambda f, g: _severity_str(
             aggregated_finding=f,
             finding_group=g,
@@ -1378,8 +1369,8 @@ def vulnerability_summary(
     }
 
     historical_table_callback = {
-        'Affected Package': lambda f, _: f'`{_sanitise_md_table_cell(f.finding.data.package_name)}`',
-        'CVE': lambda f, _: f'`{_sanitise_md_table_cell(f.finding.data.cve)}`',
+        'Affected Package': lambda f, _: _code_span(f.finding.data.package_name),
+        'CVE': lambda f, _: _code_span(f.finding.data.cve),
         'Severity': lambda f, g: _severity_str(
             aggregated_finding=f,
             finding_group=g,
