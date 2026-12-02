@@ -58,7 +58,7 @@ resources:
     relation: external
     access:
       type: OCIImage/v1
-      imageReference: europe-docker.pkg.dev/gardener-project/releases/ocm-gear/postgres:16.8.0
+      imageReference: europe-docker.pkg.dev/gardener-project/releases/ocm-gear/postgres:16.8.0@sha256:3b057e1c2c6dfee60a30950096f3fab33be141dbb0fdd7af3d477083de94166c
     labels:
       - name: security.ocm.software/risk-profile
         value:
