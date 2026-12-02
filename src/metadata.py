@@ -1343,7 +1343,9 @@ class ArtefactMetadata(aiohttp.web.View):
 
                 # create new dict instead of patching it, otherwise it won't be updated in the db
                 existing_meta = existing_entry.meta
-                preserved_creation_date = existing_meta.get('creation_date')
+                preserved_creation_date = existing_meta.get(
+                    'creation_date',
+                ) or metadata_entry.meta.get('creation_date')
                 _server_controlled = frozenset(
                     ('author', 'creation_date', 'last_update', 'responsibles', 'assignee_mode'),
                 )

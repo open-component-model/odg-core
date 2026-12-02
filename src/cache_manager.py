@@ -24,7 +24,6 @@ import structlog
 import compliance_summary
 import components as components_module
 import ctx_util
-import util
 import deliverydb
 import deliverydb.model as dm
 import deliverydb.util as du
@@ -339,8 +338,7 @@ async def cleanup_sboms(
             for row in partition:
                 artefact_metadatum = du.db_artefact_metadata_row_to_dso(row)
 
-                creation_date = util.normalise_date(artefact_metadatum.meta.creation_date)
-                if creation_date > now - retention_period:
+                if artefact_metadatum.meta.creation_date > now - retention_period:
                     logger.debug(f'Keeping {artefact_metadatum.meta.creation_date=}')
                     active_count += 1
                     continue  # artefact is newer than the configured retention period

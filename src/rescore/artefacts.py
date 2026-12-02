@@ -303,11 +303,11 @@ def filter_scanner_writebacks(
         ):
             continue
 
-        creation_date = util.normalise_date(scanner_writeback.meta.creation_date)
+        creation_date = scanner_writeback.meta.creation_date
 
-        if start_date and creation_date < util.normalise_date(start_date):
+        if start_date and creation_date < start_date:
             continue
-        if end_date and creation_date > util.normalise_date(end_date):
+        if end_date and creation_date > end_date:
             continue
 
         yield scanner_writeback

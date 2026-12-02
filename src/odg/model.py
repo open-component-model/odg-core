@@ -1003,7 +1003,7 @@ class OAuthUser(User):
 
     @property
     def key(self) -> str:
-        return _as_key(self.username, self.type, self.hostname)
+        return _as_key(self.username, self.type, self.issuer)
 
 
 class MetaRescoringRules(enum.StrEnum):

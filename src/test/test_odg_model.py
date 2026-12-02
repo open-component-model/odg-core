@@ -960,7 +960,6 @@ class TestFillMeta:
     def _fill(self, raw: dict, user_id: str | None = 'user-1') -> dict:
         with patch('metadata.datetime') as mock_dt:
             mock_dt.datetime.now.return_value = self._FROZEN
-            mock_dt.UTC = datetime.UTC
             return metadata._fill_meta(raw, user_id=user_id)
 
     def test_creation_date_set_to_server_time(self):
