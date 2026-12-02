@@ -259,7 +259,7 @@ wheels = [
 
 [[package]]
 name = "bdba-client"
-version = "0.15.0"
+version = "0.16.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cachecontrol" },
@@ -268,7 +268,7 @@ dependencies = [
     { name = "requests" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5f/ee/278b545f18bafb9fa38677071f8725de0c092b032a77cfdf16ac4b56c330/bdba_client-0.15.0-py3-none-any.whl", hash = "sha256:e45bdd2a5746822bab789564f7a4ccf3a7a777bc02a67d553771e8c2d13193a2", size = 14094, upload-time = "2026-07-27T07:22:27.494Z" },
+    { url = "https://files.pythonhosted.org/packages/6e/b6/72d51a05fc0d140c8c85da749848ce3c527909db64463d0ce18dad8bc04a/bdba_client-0.16.0-py3-none-any.whl", hash = "sha256:077adad318577a985295cdd1c45b380ed5ff12df90220003e51f0622b6a28a86", size = 10244, upload-time = "2026-12-02T11:28:29.137Z" },
 ]
 
 [[package]]
@@ -1662,7 +1662,7 @@ requires-dist = [
     { name = "aiohttp-swagger3", specifier = "==0.10.0" },
     { name = "alembic", specifier = "==1.20.1" },
     { name = "awesomeversion", specifier = "==25.8.0" },
-    { name = "bdba-client", specifier = "==0.15.0" },
+    { name = "bdba-client", specifier = "==0.16.0" },
     { name = "boto3", specifier = "==1.44.11" },
     { name = "brotli", specifier = "==1.2.1" },
     { name = "cachetools", specifier = "==8.0.2" },
