@@ -8,7 +8,6 @@ and renders a markdown report per component that maps each artefact (sub-compone
 to the CVEs a team needs to fix.
 """
 
-import atexit
 import collections
 import dataclasses
 import enum
@@ -25,8 +24,6 @@ import ocm
 import structlog
 import version as version_util
 
-import k8s.logging
-import k8s.util
 import lookups
 import odg.extensions_cfg
 import odg.findings
@@ -38,7 +35,6 @@ import odg_client
 import paths
 import util
 
-k8s.logging.configure_kubernetes_logging()
 odg.logging_cfg.configure_logging()
 odg.telemetry.configure_telemetry(instrument_aiohttp=False)
 logger = structlog.get_logger(__name__)
@@ -372,21 +368,6 @@ def main():
         arguments=odg.util.scan_extension_arguments,
     )
 
-    namespace = parsed_arguments.k8s_namespace
-    kubernetes_api = k8s.util.kubernetes_api(kubeconfig_path=parsed_arguments.kubeconfig)
-
-    k8s.logging.init_logging_thread(
-        service=odg.extensions_cfg.Services.SLA_VIOLATION_PROFILER,
-        namespace=namespace,
-        kubernetes_api=kubernetes_api,
-    )
-    atexit.register(
-        k8s.logging.log_to_crd,
-        service=odg.extensions_cfg.Services.SLA_VIOLATION_PROFILER,
-        namespace=namespace,
-        kubernetes_api=kubernetes_api,
-    )
-
     if not (extensions_cfg_path := parsed_arguments.extensions_cfg_path):
         extensions_cfg_path = paths.extensions_cfg_path()
 
@@ -440,7 +421,11 @@ def main():
             )
 
     if not sla_cfg.github_repository:
-        _generate_report_for_components(out_dir=os.getcwd())
+        # without a github repository there is nowhere to publish; write to a
+        # temp dir — the working directory (image root) is read-only under
+        # readOnlyRootFilesystem
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            _generate_report_for_components(out_dir=tmp_dir)
         return
 
     repo_url = sla_cfg.github_repository

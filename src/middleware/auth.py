@@ -5,6 +5,7 @@ import datetime
 import enum
 import functools
 import hashlib
+import http
 import re
 import urllib.parse
 import uuid
@@ -28,6 +29,7 @@ import consts
 import ctx_util
 import deliverydb.model as dm
 import lookups
+import odg.audit
 import odg_client.jwt
 import paths
 import secret_mgmt.oauth_cfg
@@ -140,6 +142,53 @@ def _prepared_signing_key(
     return alg_obj.prepare_key(private_key)
 
 
+async def _fetch_oauth_endpoints(
+    well_known_url: str,
+) -> tuple[str, str, str, str]:
+    """
+    Returns (authorization_url, token_url, userinfo_url, issuer)
+    """
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(
+                well_known_url,
+                timeout=aiohttp.ClientTimeout(total=10),
+                allow_redirects=False,
+            ) as res:
+                res.raise_for_status()
+
+                discovery = await res.json()
+    except Exception:
+        raise aiohttp.web.HTTPUnauthorized(
+            text=f'failed to fetch OIDC discovery document from {well_known_url}',
+        )
+
+    authorization_url = discovery.get('authorization_endpoint')
+    token_url = discovery.get('token_endpoint')
+    userinfo_url = discovery.get('userinfo_endpoint')
+    issuer = discovery.get('issuer')
+
+    if not authorization_url or not token_url or not userinfo_url or not issuer:
+        raise aiohttp.web.HTTPNotFound(
+            text=f'well-known config under {well_known_url} is missing endpoints',
+        )
+
+    expected_origin = urllib.parse.urlparse(well_known_url)
+    for name, url in (
+        ('authorization_endpoint', authorization_url),
+        ('token_endpoint', token_url),
+        ('userinfo_endpoint', userinfo_url),
+        ('issuer', issuer),
+    ):
+        parsed = urllib.parse.urlparse(url)
+        if (parsed.scheme, parsed.netloc) != (expected_origin.scheme, expected_origin.netloc):
+            raise aiohttp.web.HTTPBadGateway(
+                text=f'discovery {name} {url!r} does not match origin of {well_known_url}',
+            )
+
+    return authorization_url, token_url, userinfo_url, issuer
+
+
 @noauth
 class OAuthCfgs(aiohttp.web.View):
     async def get(self):
@@ -156,18 +205,33 @@ class OAuthCfgs(aiohttp.web.View):
                   $ref: '#/components/schemas/AuthConfig'
         """
 
-        def oauth_cfg_to_dict(oauth_cfg: secret_mgmt.oauth_cfg.OAuthCfg):
-            github_host = urllib.parse.urlparse(oauth_cfg.api_url).hostname.lower()
+        async def oauth_cfg_to_dict(
+            oauth_cfg: secret_mgmt.oauth_cfg.OAuthCfg,
+        ) -> dict | None:
+            hostname = urllib.parse.urlparse(oauth_cfg.api_url).hostname.lower()
 
             # note: no `redirect_uri`/`oauth_url_with_redirect` here on purpose: the OAuth
             # callback is owned by the UI (its landing page POSTs the code to /auth); GET
             # /auth (the former callback target) returns 410 Gone
+            if not (oauth_url := oauth_cfg.authorization_url):
+                try:
+                    oauth_url, _, _, _ = await _fetch_oauth_endpoints(
+                        well_known_url=oauth_cfg.well_known_url,
+                    )
+                except Exception:
+                    logger.warning(
+                        'skipping oauth provider: discovery failed',
+                        well_known_url=oauth_cfg.well_known_url,
+                    )
+                    return None
+
             return {
                 'name': oauth_cfg.name,
-                'github_host': github_host,
+                'hostname': hostname,
                 'api_url': oauth_cfg.api_url,
-                'oauth_url': oauth_cfg.oauth_url,
+                'oauth_url': oauth_url,
                 'client_id': oauth_cfg.client_id,
+                'scope': oauth_cfg.scope,
             }
 
         secret_factory = ctx_util.secret_factory()
@@ -178,11 +242,15 @@ class OAuthCfgs(aiohttp.web.View):
             oauth_cfgs = []
 
         return aiohttp.web.json_response(
-            data=[oauth_cfg_to_dict(oauth_cfg) for oauth_cfg in oauth_cfgs],
+            data=[
+                cfg_dict
+                for oauth_cfg in oauth_cfgs
+                if (cfg_dict := await oauth_cfg_to_dict(oauth_cfg)) is not None
+            ],
         )
 
 
-def find_github_oauth_cfg(
+def find_oauth_cfg(
     oauth_cfgs: collections.abc.Iterable[secret_mgmt.oauth_cfg.OAuthCfg],
     api_url: str | None = None,
     client_id: str | None = None,
@@ -190,32 +258,24 @@ def find_github_oauth_cfg(
     if not (bool(api_url) ^ bool(client_id)):
         raise ValueError('exactly one of `api_url` and `client_id` must be provided')
 
-    filtered_oauth_cfgs = [
-        oauth_cfg
-        for oauth_cfg in oauth_cfgs
-        if oauth_cfg.type is secret_mgmt.oauth_cfg.OAuthCfgTypes.GITHUB
-    ]
-
     if api_url:
-        for oauth_cfg in filtered_oauth_cfgs:
+        for oauth_cfg in oauth_cfgs:
             if oauth_cfg.api_url == api_url:
                 return oauth_cfg
 
-        api_urls = [oauth_cfg.api_url for oauth_cfg in filtered_oauth_cfgs]
         raise aiohttp.web.HTTPUnauthorized(
             headers={
-                'WWW-Authenticate': f'no such api-url: {api_url}; available api-urls: {api_urls}',
+                'WWW-Authenticate': 'invalid api_url or client_id',
             },
         )
 
-    for oauth_cfg in filtered_oauth_cfgs:
+    for oauth_cfg in oauth_cfgs:
         if oauth_cfg.client_id == client_id:
             return oauth_cfg
 
-    client_ids = [oauth_cfg.client_id for oauth_cfg in filtered_oauth_cfgs]
     raise aiohttp.web.HTTPUnauthorized(
         headers={
-            'WWW-Authenticate': f'no such client: {client_id}; available clients: {client_ids}',
+            'WWW-Authenticate': 'invalid api_url or client_id',
         },
     )
 
@@ -233,6 +293,7 @@ async def find_github_identifier(
     oauth_cfg: secret_mgmt.oauth_cfg.OAuthCfg,
     github_access_token: str | None = None,
     github_code: str | None = None,
+    redirect_uri: str | None = None,
 ) -> dm.GitHubAppIdentifier | dm.GitHubUserIdentifier:
     if github_code:
         # pass the OAuth parameters in the POST body (RFC 6749), so the client secret does not
@@ -244,18 +305,31 @@ async def find_github_identifier(
                     'client_id': oauth_cfg.client_id,
                     'client_secret': oauth_cfg.client_secret,
                     'code': github_code,
+                    **({'redirect_uri': redirect_uri} if redirect_uri else {}),
                 },
             ) as res:
                 res.raise_for_status()
 
-                parsed = urllib.parse.parse_qs(await res.text())
+                if 'json' in res.content_type:
+                    parsed_raw = await res.json()
 
-                if 'error' in parsed:
+                    def get_field(key: str) -> str | None:
+                        return parsed_raw.get(key)
+                else:
+                    parsed_raw = urllib.parse.parse_qs(await res.text())
+
+                    def get_field(key: str) -> str | None:
+                        return (parsed_raw.get(key) or [None])[0]
+
+                if error := get_field('error'):
                     raise aiohttp.web.HTTPUnauthorized(
-                        text=(parsed.get('error_description') or parsed['error'])[0],
+                        text=get_field('error_description') or error,
                     )
 
-                github_access_token = parsed['access_token'][0]
+                if not (github_access_token := get_field('access_token')):
+                    raise aiohttp.web.HTTPUnauthorized(
+                        text='token response is missing access_token',
+                    )
 
     elif not github_access_token:
         raise ValueError('either a `github_code` or an `github_access_token` must be provided')
@@ -300,9 +374,93 @@ async def find_github_identifier(
     )
 
 
+async def find_oauth_identifier(
+    oauth_cfg: secret_mgmt.oauth_cfg.OAuthCfg,
+    access_token: str | None = None,
+    code: str | None = None,
+    redirect_uri: str | None = None,
+) -> dm.OAuthUserIdentifier:
+    _, token_url, userinfo_url, issuer = await _fetch_oauth_endpoints(
+        well_known_url=oauth_cfg.well_known_url,
+    )
+
+    if code:
+        async with aiohttp.ClientSession() as session:
+            async with session.post(
+                url=token_url,
+                data={
+                    'grant_type': 'authorization_code',
+                    'client_id': oauth_cfg.client_id,
+                    'client_secret': oauth_cfg.client_secret,
+                    'code': code,
+                    **({'redirect_uri': redirect_uri} if redirect_uri else {}),
+                },
+            ) as res:
+                if not res.ok:
+                    body = await res.text()
+                    logger.warning('token exchange failed', status=res.status, body=body)
+                    res.raise_for_status()
+
+                if 'json' in res.content_type:
+                    parsed_raw = await res.json()
+
+                    def get_field(key: str) -> str | None:
+                        return parsed_raw.get(key)
+                else:
+                    parsed_raw = urllib.parse.parse_qs(await res.text())
+
+                    def get_field(key: str) -> str | None:
+                        return (parsed_raw.get(key) or [None])[0]
+
+                if error := get_field('error'):
+                    raise aiohttp.web.HTTPUnauthorized(
+                        text=get_field('error_description') or error,
+                    )
+
+                if not (access_token := get_field('access_token')):
+                    raise aiohttp.web.HTTPUnauthorized(
+                        text='token response is missing access_token',
+                    )
+
+    elif not access_token:
+        raise ValueError('either a `code` or an `access_token` must be provided')
+
+    async with aiohttp.ClientSession() as session:
+        async with session.get(
+            url=userinfo_url,
+            headers={
+                'Authorization': f'Bearer {access_token}',
+            },
+        ) as res:
+            if not res.ok:
+                body = await res.text()
+                logger.warning('userinfo exchange failed', status=res.status, body=body)
+                res.raise_for_status()
+
+            userinfo = await res.json()
+
+            if 'error' in userinfo:
+                raise aiohttp.web.HTTPUnauthorized(
+                    text=userinfo.get('error_description') or userinfo['error'],
+                )
+
+    if (username := userinfo.get(oauth_cfg.username_claim)) is None:
+        raise aiohttp.web.HTTPUnauthorized(
+            text=f'userinfo response is missing claim {oauth_cfg.username_claim}',
+        )
+
+    return dm.OAuthUserIdentifier(
+        username=username,
+        groups=userinfo.get(oauth_cfg.groups_claim, []),
+        issuer=issuer,
+    )
+
+
 def find_role_bindings(
     cfg: secret_mgmt.oauth_cfg.OAuthCfg | secret_mgmt.oauth_cfg.OidcCfg,
-    user_identifier: dm.GitHubAppIdentifier | dm.GitHubUserIdentifier | dm.OidcIdentifier,
+    user_identifier: (
+        dm.GitHubAppIdentifier | dm.GitHubUserIdentifier | dm.OidcIdentifier | dm.OAuthUserIdentifier
+    ),
 ) -> collections.abc.Iterable[dm.RoleBinding]:
     if isinstance(cfg, secret_mgmt.oauth_cfg.OidcCfg):
         yield from find_oidc_role_bindings(
@@ -382,7 +540,10 @@ def find_role_bindings(
             )
 
     else:
-        raise ValueError(f'unsupported {cfg.type=}')
+        yield from find_oauth_role_bindings(
+            oauth_cfg=oauth_cfg,
+            user_identifier=user_identifier,
+        )
 
 
 def find_oidc_cfg(
@@ -512,6 +673,46 @@ def find_oidc_role_bindings(
         )
 
 
+def find_oauth_role_bindings(
+    oauth_cfg: secret_mgmt.oauth_cfg.OAuthCfg,
+    user_identifier: dm.OAuthUserIdentifier,
+) -> collections.abc.Iterable[dm.RoleBinding]:
+    def find_oauth_subject(
+        subjects: list[secret_mgmt.oauth_cfg.Subject],
+    ) -> secret_mgmt.oauth_cfg.Subject | None:
+        for subject in subjects:
+            if subject.type is secret_mgmt.oauth_cfg.SubjectType.OAUTH_GROUP:
+                if any(subject.matches(group) for group in user_identifier.groups):
+                    return subject
+
+            elif subject.type is secret_mgmt.oauth_cfg.SubjectType.OAUTH_SUB:
+                if subject.matches(user_identifier.username):
+                    return subject
+
+    for role_binding in oauth_cfg.role_bindings:
+        if not (subject := find_oauth_subject(subjects=role_binding.subjects)):
+            continue
+
+        group = None
+        username = None
+        if subject.type is secret_mgmt.oauth_cfg.SubjectType.OAUTH_GROUP:
+            group = subject.name
+        elif subject.type is secret_mgmt.oauth_cfg.SubjectType.OAUTH_SUB:
+            username = subject.name
+
+        yield from (
+            dm.RoleBinding(
+                name=role,
+                origin=dm.OAuthRoleBindingOrigin(
+                    issuer=user_identifier.issuer,
+                    username=username,
+                    group=group,
+                ),
+            )
+            for role in role_binding.roles
+        )
+
+
 def hash_refresh_token_identifier(identifier: str) -> str:
     return hashlib.sha256(identifier.encode()).hexdigest()
 
@@ -591,8 +792,15 @@ async def set_session_and_refresh_token(
         'roles': list({role_binding['name'] for role_binding in role_bindings}),
     }
 
+    # the signed JWT (with all claims, incl. `sub` and `roles`) is delivered only via the
+    # httponly cookie below; the response body carries just what the client needs to schedule a
+    # proactive refresh (`exp`) and to validate the token version it is talking to (`version`),
+    # so no user identity or role information ends up in JS-readable storage
     response = aiohttp.web.json_response(
-        data=session_token,
+        data={
+            'version': session_token['version'],
+            'exp': session_token['exp'],
+        },
     )
 
     response.set_cookie(
@@ -635,6 +843,41 @@ async def set_session_and_refresh_token(
     return response
 
 
+def _emit_auth_failure(
+    *,
+    action: str,
+    request: aiohttp.web.Request,
+    error: BaseException,
+) -> None:
+    """
+    Emit a failed-authentication audit event (`auth_login` / `auth_token_refresh`). Rejection
+    reasons are operator-facing texts (no credential values; compare `OAuthLogin.post`), so
+    they are safe to record; they let SIEM distinguish wrong credentials from service errors.
+    """
+    if isinstance(error, aiohttp.web.HTTPException):
+        status = error.status
+        reason = error.text or error.reason
+        if status in (http.HTTPStatus.UNAUTHORIZED, http.HTTPStatus.FORBIDDEN):
+            outcome = odg.audit.Outcome.DENIED
+        else:
+            outcome = odg.audit.Outcome.ERROR
+    else:
+        status = None
+        reason = str(error)
+        outcome = odg.audit.Outcome.ERROR
+
+    odg.audit.emit(
+        action=action,
+        msg=f'{action.replace("_", " ")} failed',
+        network_peer_address=request.remote,
+        odg_audit_outcome=outcome,
+        odg_audit_detail={
+            'http_status': status,
+            'reason': str(reason)[:500],
+        },
+    )
+
+
 @dataclasses.dataclass
 class AuthRequest:
     """request body of `POST /auth` (mirror of the `AuthRequest` schema in swagger.yaml)"""
@@ -643,6 +886,7 @@ class AuthRequest:
     client_id: str | None = None
     access_token: str | None = None
     api_url: str | None = None
+    redirect_uri: str | None = None
     use_refresh_token: bool | None = None
 
 
@@ -763,6 +1007,7 @@ class OAuthLogin(aiohttp.web.View):
             client_id=auth_request.client_id,
             access_token=auth_request.access_token,
             api_url=auth_request.api_url,
+            redirect_uri=auth_request.redirect_uri,
             use_refresh_token=use_refresh_token,
         )
 
@@ -775,11 +1020,47 @@ class OAuthLogin(aiohttp.web.View):
         client_id: str | None,
         access_token: str | None,
         api_url: str | None,
+        redirect_uri: str | None,
+        use_refresh_token: bool,
+    ) -> aiohttp.web.StreamResponse:
+        """
+        Emits an `auth_login` audit event for every failed login attempt (SIEM: brute-force
+        detection); the success event is emitted by `_authenticate`, where the user id is known.
+        """
+        try:
+            return await self._authenticate(
+                issuer=issuer,
+                db_session=db_session,
+                code=code,
+                client_id=client_id,
+                access_token=access_token,
+                api_url=api_url,
+                redirect_uri=redirect_uri,
+                use_refresh_token=use_refresh_token,
+            )
+        except Exception as e:
+            _emit_auth_failure(
+                action='auth_login',
+                request=self.request,
+                error=e,
+            )
+            raise
+
+    async def _authenticate(
+        self,
+        *,
+        issuer: str,
+        db_session: sqlasync.session.AsyncSession,
+        code: str | None,
+        client_id: str | None,
+        access_token: str | None,
+        api_url: str | None,
+        redirect_uri: str | None,
         use_refresh_token: bool,
     ) -> aiohttp.web.StreamResponse:
 
         if (access_token and api_url) or (client_id and code):
-            idp_type = secret_mgmt.oauth_cfg.OAuthCfgTypes.GITHUB
+            idp_type = None  # will be set later when we know if it is GitHub or usual OAuth
 
         elif not api_url and (
             oidc_token := (
@@ -803,25 +1084,7 @@ class OAuthLogin(aiohttp.web.View):
 
         secret_factory = ctx_util.secret_factory()
 
-        if idp_type is secret_mgmt.oauth_cfg.OAuthCfgTypes.GITHUB:
-            try:
-                oauth_cfgs = secret_factory.oauth_cfg()
-            except secret_mgmt.SecretTypeNotFound:
-                raise aiohttp.web.HTTPUnauthorized(text='No OAuth providers configured')
-
-            oauth_cfg = find_github_oauth_cfg(
-                oauth_cfgs=oauth_cfgs,
-                api_url=api_url,
-                client_id=client_id,
-            )
-
-            user_identifier = await find_github_identifier(
-                oauth_cfg=oauth_cfg,
-                github_access_token=access_token,
-                github_code=code,
-            )
-
-        elif idp_type is secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC:
+        if idp_type is secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC:
             try:
                 oidc_cfgs = secret_factory.oidc_cfg()
             except secret_mgmt.SecretTypeNotFound:
@@ -837,7 +1100,36 @@ class OAuthLogin(aiohttp.web.View):
             )
 
         else:
-            raise aiohttp.web.HTTPUnauthorized(text=f'Unsupported {idp_type=}')
+            try:
+                oauth_cfgs = secret_factory.oauth_cfg()
+            except secret_mgmt.SecretTypeNotFound:
+                raise aiohttp.web.HTTPUnauthorized(text='No OAuth providers configured')
+
+            oauth_cfg = find_oauth_cfg(
+                oauth_cfgs=oauth_cfgs,
+                api_url=api_url,
+                client_id=client_id,
+            )
+
+            if oauth_cfg.type is secret_mgmt.oauth_cfg.OAuthCfgTypes.GITHUB:
+                idp_type = secret_mgmt.oauth_cfg.OAuthCfgTypes.GITHUB
+
+                user_identifier = await find_github_identifier(
+                    oauth_cfg=oauth_cfg,
+                    github_access_token=access_token,
+                    github_code=code,
+                    redirect_uri=redirect_uri,
+                )
+
+            else:
+                idp_type = secret_mgmt.oauth_cfg.OAuthCfgTypes.OAUTH
+
+                user_identifier = await find_oauth_identifier(
+                    oauth_cfg=oauth_cfg,
+                    access_token=access_token,
+                    code=code,
+                    redirect_uri=redirect_uri,
+                )
 
         user_idp = await db_session.get(
             dm.UserIdentifiers,
@@ -849,6 +1141,29 @@ class OAuthLogin(aiohttp.web.View):
 
         if user_idp:
             user_id = user_idp.user_id
+
+            if idp_type is secret_mgmt.oauth_cfg.OAuthCfgTypes.OAUTH:
+                old_identifier = user_idp.identifier
+                try:
+                    # update non-identifying properties, e.g. assigned groups
+                    user_idp.identifier = util.dict_serialisation(user_identifier)
+                    await db_session.commit()
+                    odg.audit.emit(
+                        action='user_identity_updated',
+                        msg='user identity metadata updated',
+                        user_id=user_id,
+                        odg_audit_outcome=odg.audit.Outcome.ALLOWED,
+                        odg_audit_detail={
+                            'old_identifier': odg.audit.stringify(old_identifier),
+                            'new_identifier': odg.audit.stringify(
+                                util.dict_serialisation(user_identifier),
+                            ),
+                        },
+                    )
+                except Exception:
+                    await db_session.rollback()
+                    logger.warning('failed to update user identifier metadata', exc_info=True)
+
         else:
             user_id = str(uuid.uuid4())
 
@@ -882,17 +1197,44 @@ class OAuthLogin(aiohttp.web.View):
                 await db_session.rollback()
                 raise
 
-        return await set_session_and_refresh_token(
+        response = await set_session_and_refresh_token(
             user_id=user_id,
             issuer=issuer,
             db_session=db_session,
             use_refresh_token=use_refresh_token,
         )
 
+        user = await db_session.get(dm.User, user_id)
+        odg.audit.emit(
+            action='auth_login',
+            msg='login succeeded',
+            user_id=user_id,
+            network_peer_address=self.request.remote,
+            odg_audit_outcome=odg.audit.Outcome.ALLOWED,
+            odg_audit_detail={
+                'idp_type': str(idp_type),
+                'use_refresh_token': use_refresh_token,
+                'roles': odg.audit.capped(rb['name'] for rb in (user.role_bindings or [])),
+            },
+        )
+
+        return response
+
 
 @noauth
 class OAuthRefresh(aiohttp.web.View):
     async def post(self):
+        try:
+            return await self._do_refresh()
+        except Exception as e:
+            _emit_auth_failure(
+                action='auth_token_refresh',
+                request=self.request,
+                error=e,
+            )
+            raise
+
+    async def _do_refresh(self):
         issuer = self.request.app[consts.APP_BASE_URL]
         db_session: sqlasync.session.AsyncSession = self.request[consts.REQUEST_DB_SESSION]
 
@@ -936,12 +1278,22 @@ class OAuthRefresh(aiohttp.web.View):
             )
         refresh_token_identifier = decoded_refresh_token['identifier']
 
-        return await set_session_and_refresh_token(
+        response = await set_session_and_refresh_token(
             user_id=user_id,
             issuer=issuer,
             db_session=db_session,
             existing_refresh_token_identifier=refresh_token_identifier,
         )
+
+        odg.audit.emit(
+            action='auth_token_refresh',
+            msg='session token refreshed',
+            user_id=user_id,
+            network_peer_address=self.request.remote,
+            odg_audit_outcome=odg.audit.Outcome.ALLOWED,
+        )
+
+        return response
 
 
 @noauth
@@ -961,8 +1313,33 @@ class OAuthLogout(aiohttp.web.View):
         response.del_cookie(name=odg_client.jwt.JWT_KEY, path='/')
         response.del_cookie(name=odg_client.jwt.REFRESH_TOKEN_KEY, path='/')
 
+        user_id, refresh_token_revoked = await self._revoke_refresh_token(
+            refresh_token=refresh_token,
+        )
+
+        odg.audit.emit(
+            action='auth_logout',
+            msg='logout',
+            user_id=user_id,
+            network_peer_address=self.request.remote,
+            odg_audit_outcome=odg.audit.Outcome.ALLOWED,
+            odg_audit_detail={'refresh_token_revoked': refresh_token_revoked},
+        )
+
+        return response
+
+    async def _revoke_refresh_token(
+        self,
+        *,
+        refresh_token: str | None,
+    ) -> tuple[str | None, bool]:
+        """
+        Removes the (still valid) refresh token from the persisted tokens of the user;
+        returns (user_id, revoked). Logout stays silent on invalid/absent tokens, so callers
+        cannot probe token validity — the audit event records what happened either way.
+        """
         if not refresh_token:
-            return response
+            return None, False
 
         issuer = self.request.app[consts.APP_BASE_URL]
         db_session: sqlasync.session.AsyncSession = self.request[consts.REQUEST_DB_SESSION]
@@ -974,28 +1351,28 @@ class OAuthLogout(aiohttp.web.View):
                 verify_signature=False,
             )
         except aiohttp.web.HTTPUnauthorized:
-            return response
+            return None, False
 
         user_id = decoded_refresh_token['sub']
 
         if 'identifier' not in decoded_refresh_token:
-            return response
-
-        refresh_token_identifier = decoded_refresh_token['identifier']
+            return user_id, False
 
         if not (user := await db_session.get(dm.User, user_id)):
-            return response
+            return user_id, False
 
-        identifier_hash = hash_refresh_token_identifier(refresh_token_identifier)
+        identifier_hash = hash_refresh_token_identifier(
+            decoded_refresh_token['identifier'],
+        )
         user.refresh_tokens = [
-            refresh_token
-            for refresh_token in user.refresh_tokens
-            if refresh_token['identifier'] != identifier_hash
+            persisted_token
+            for persisted_token in user.refresh_tokens
+            if persisted_token['identifier'] != identifier_hash
         ]
         db_session.add(user)
         await db_session.commit()
 
-        return response
+        return user_id, True
 
 
 @noauth
@@ -1368,6 +1745,24 @@ class User(aiohttp.web.View):
                                   type: string
                                 hostname:
                                   type: string
+                            - type: object
+                              required: [username, hostname, groups]
+                              properties:
+                                username:
+                                  type: string
+                                hostname:
+                                  type: string
+                                groups:
+                                  type: array
+                                  items:
+                                    type: string
+                            - type: object
+                              required: [sub, issuer]
+                              properties:
+                                sub:
+                                  type: string
+                                issuer:
+                                  type: string
                     roles:
                       type: array
                       items:
@@ -1462,6 +1857,9 @@ def get_signing_cfg_for_key(
     raise aiohttp.web.HTTPUnauthorized(text='key_id is unknown')
 
 
+logger = structlog.get_logger(__name__)
+
+
 def decode_jwt(
     token: str,
     issuer: str,
@@ -1477,40 +1875,43 @@ def decode_jwt(
         json_web_key = None
 
     try:
-        return odg_client.jwt.decode_jwt(
-            token=token,
-            verify_signature=verify_signature,
-            json_web_key=json_web_key,
+        return jwt.decode(
+            jwt=token,
+            key=json_web_key.key if json_web_key else None,
+            algorithms=[json_web_key.alg if json_web_key else None],
+            options={
+                'verify_signature': verify_signature,
+            },
             issuer=issuer,
         )
     except (ValueError, jwt.exceptions.DecodeError) as e:
+        logger.warning('JWT decode failed', error=str(e))
         raise aiohttp.web.HTTPUnauthorized(
             reason='Unauthorized, invalid JWT signature',
-            text=str(e),
         )
 
     except jwt.exceptions.ExpiredSignatureError as e:
+        logger.debug('JWT expired', error=str(e))
         raise aiohttp.web.HTTPUnauthorized(
             reason='Unauthorized, token expired',
-            text=str(e),
         )
 
     except jwt.exceptions.InvalidIssuedAtError as e:
+        logger.warning('JWT iat in future', error=str(e))
         raise aiohttp.web.HTTPUnauthorized(
             reason='Bad Request, iat is in future',
-            text=str(e),
         )
 
     except jwt.exceptions.ImmatureSignatureError as e:
+        logger.debug('JWT not yet valid', error=str(e))
         raise aiohttp.web.HTTPUnauthorized(
             reason='Bad Request, token not yet valid',
-            text=str(e),
         )
 
     except jwt.exceptions.InvalidIssuerError as e:
+        logger.warning('JWT issuer not accepted', error=str(e))
         raise aiohttp.web.HTTPUnauthorized(
             reason='Unauthorized, issuer not accepted',
-            text=str(e),
         )
 
 
