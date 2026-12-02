@@ -1445,7 +1445,7 @@ class ArtefactMetadata(aiohttp.web.View):
         entries: list[dict] = body.get('entries', [])
 
         db_session: sqlasync.session.AsyncSession = self.request[consts.REQUEST_DB_SESSION]
-        user_id = self.request[consts.REQUEST_USER_ID]
+        user_id = self.request.get(consts.REQUEST_USER_ID)
 
         cache_ids_to_invalidate: set[str] = set()
         deleted_keys: set[str] = set()
@@ -1510,7 +1510,9 @@ def discovery_date_data_key(
 
     if reuse_discovery_date.max_reuse_time:
         last_update = datetime.datetime.fromisoformat(artefact_metadatum.meta.get('last_update'))
-        if last_update + reuse_discovery_date.max_reuse_time < datetime.datetime.now():
+        if last_update.tzinfo is None:
+            last_update = last_update.replace(tzinfo=datetime.UTC)
+        if last_update + reuse_discovery_date.max_reuse_time < datetime.datetime.now(datetime.UTC):
             return None
 
     if artefact_metadatum.type == odg.model.Datatype.VULNERABILITY_FINDING:

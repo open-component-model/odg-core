@@ -522,11 +522,12 @@ class TestDeletePath:
         request.json = AsyncMock(return_value={'entries': [copy.deepcopy(raw)]})
         request.__getitem__ = MagicMock(
             side_effect=lambda k: (
-                session
-                if k == consts.REQUEST_DB_SESSION
-                else 'test-user'
-                if k == consts.REQUEST_USER_ID
-                else (_ for _ in ()).throw(KeyError(k))
+                session if k == consts.REQUEST_DB_SESSION else (_ for _ in ()).throw(KeyError(k))
+            ),
+        )
+        request.get = MagicMock(
+            side_effect=lambda k, default=None: (
+                'test-user' if k == consts.REQUEST_USER_ID else default
             ),
         )
 
