@@ -1428,7 +1428,7 @@ class ArtefactMetadata(aiohttp.web.View):
             # compliance tracking and are the highest-risk mutation
             odg.audit.emit(
                 action='rescoring_write',
-                user_id=self.request.get(consts.REQUEST_USER_ID),
+                user_id=user_id,
                 odg_audit_outcome=odg.audit.Outcome.ALLOWED,
                 odg_audit_detail={
                     'entries': len(rescorings),
