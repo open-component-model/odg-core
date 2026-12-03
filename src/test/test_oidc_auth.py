@@ -208,7 +208,10 @@ async def test_get_jwks_client_fetches_discovery_and_jwks_uri(oidc_cfg):
         ssl=None,
     )
     jwks_client_cls.assert_called_once_with(
-        JWKS_URI, cache_keys=True, ssl_context=None, headers=None,
+        JWKS_URI,
+        cache_keys=True,
+        ssl_context=None,
+        headers=None,
     )
 
 
