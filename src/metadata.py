@@ -1352,18 +1352,10 @@ class ArtefactMetadata(aiohttp.web.View):
                 existing_entry.data = metadata_entry.data
 
                 # create new dict instead of patching it, otherwise it won't be updated in the db
-                existing_meta = existing_entry.meta
-                preserved_creation_date = existing_meta.get(
-                    'creation_date',
-                ) or metadata_entry.meta.get('creation_date')
-                _server_controlled = frozenset(
-                    ('author', 'creation_date', 'last_update', 'responsibles', 'assignee_mode'),
-                )
-                existing_entry.meta = {
-                    k: v for k, v in existing_meta.items() if k not in _server_controlled
-                } | {
+                # (`meta` is a plain JSON column, so in-place mutation is not detected).
+                # `creation_date` is intentionally not overridden -> preserved from existing entry.
+                existing_entry.meta = existing_entry.meta | {
                     'author': metadata_entry.meta.get('author'),
-                    'creation_date': preserved_creation_date,
                     'last_update': metadata_entry.meta['last_update'],
                     'responsibles': metadata_entry.meta.get('responsibles'),
                     'assignee_mode': metadata_entry.meta.get('assignee_mode'),
