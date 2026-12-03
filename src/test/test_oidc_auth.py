@@ -196,16 +196,20 @@ async def test_get_jwks_client_fetches_discovery_and_jwks_uri(oidc_cfg):
     session_mock.__aenter__ = unittest.mock.AsyncMock(return_value=session_mock)
     session_mock.__aexit__ = unittest.mock.AsyncMock(return_value=False)
 
-    with unittest.mock.patch('aiohttp.ClientSession', return_value=session_mock):
+    with unittest.mock.patch('aiohttp.ClientSession', return_value=session_mock) as session_cls:
         with unittest.mock.patch('jwt.PyJWKClient') as jwks_client_cls:
             await middleware.auth._get_jwks_client(oidc_cfg=oidc_cfg)
 
+    session_cls.assert_called_once_with(headers={})
     session_mock.get.assert_called_once_with(
         oidc_cfg.oidc_cfg_url,
         timeout=unittest.mock.ANY,
         allow_redirects=False,
+        ssl=None,
     )
-    jwks_client_cls.assert_called_once_with(JWKS_URI, cache_keys=True)
+    jwks_client_cls.assert_called_once_with(
+        JWKS_URI, cache_keys=True, ssl_context=None, headers=None,
+    )
 
 
 @pytest.mark.asyncio

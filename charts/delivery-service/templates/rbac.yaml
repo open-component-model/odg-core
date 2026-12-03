@@ -49,3 +49,16 @@ roleRef:
   kind: Role
   name: delivery-service
   apiGroup: rbac.authorization.k8s.io
+---
+kind: ClusterRoleBinding
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: delivery-service-oidc-discovery-{{ .Values.target_namespace | default .Release.Namespace }}
+subjects:
+- kind: ServiceAccount
+  name: delivery-service
+  namespace: {{ .Values.target_namespace | default .Release.Namespace }}
+roleRef:
+  kind: ClusterRole
+  name: system:service-account-issuer-discovery
+  apiGroup: rbac.authorization.k8s.io

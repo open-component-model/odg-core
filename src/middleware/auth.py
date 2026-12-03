@@ -6,7 +6,9 @@ import enum
 import functools
 import hashlib
 import http
+import pathlib
 import re
+import ssl
 import urllib.parse
 import uuid
 
@@ -582,12 +584,21 @@ async def _get_jwks_client(
     if jwks_client is not None:
         return jwks_client
 
+    ssl_context = (
+        ssl.create_default_context(cafile=oidc_cfg.ca_bundle) if oidc_cfg.ca_bundle else None
+    )
+    headers = {}
+    if oidc_cfg.bearer_token_path:
+        token = pathlib.Path(oidc_cfg.bearer_token_path).read_text().strip()
+        headers['Authorization'] = f'Bearer {token}'
+
     try:
-        async with aiohttp.ClientSession() as session:
+        async with aiohttp.ClientSession(headers=headers) as session:
             async with session.get(
                 oidc_cfg.oidc_cfg_url,
                 timeout=aiohttp.ClientTimeout(total=10),
                 allow_redirects=False,
+                ssl=ssl_context,
             ) as resp:
                 resp.raise_for_status()
                 discovery = await resp.json()
@@ -609,7 +620,12 @@ async def _get_jwks_client(
         logger.warning(f'OIDC jwks_uri {jwks_uri!r} does not use HTTPS')
         raise aiohttp.web.HTTPUnauthorized
 
-    jwks_client = jwt.PyJWKClient(jwks_uri, cache_keys=True)
+    jwks_client = jwt.PyJWKClient(
+        jwks_uri,
+        cache_keys=True,
+        ssl_context=ssl_context,
+        headers=headers if headers else None,
+    )
     _jwks_clients[oidc_cfg.issuer] = jwks_client
     return jwks_client
 
