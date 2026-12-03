@@ -8,9 +8,11 @@ import pytest
 import sqlalchemy.dialects.sqlite
 
 import consts
+import deliverydb.model as dm
 import deliverydb.util as du
 import metadata
 import odg.cvss
+import odg.findings
 import odg.model
 
 _DECODE_ERRORS = (mashumaro.exceptions.InvalidFieldValue, mashumaro.exceptions.MissingField)
@@ -525,6 +527,11 @@ class TestDeletePath:
                 session if k == consts.REQUEST_DB_SESSION else (_ for _ in ()).throw(KeyError(k))
             ),
         )
+        request.get = MagicMock(
+            side_effect=lambda k, default=None: (
+                'test-user' if k == consts.REQUEST_USER_ID else default
+            ),
+        )
 
         with patch.object(metadata, '_collect_compliance_summary_cache_ids'):
             await metadata.ArtefactMetadata(request).delete()
@@ -930,3 +937,108 @@ class TestStrictStr:
         result = odg.model.ArtefactMetadata.from_dict(raw)
         assert isinstance(result.data, odg.model.VulnerabilityFinding)
         assert result.data.package_version is None
+
+
+class TestFillMeta:
+    _FROZEN = datetime.datetime(2025, 6, 1, 12, 0, 0, tzinfo=datetime.timezone.utc)
+    _FROZEN_ISO = _FROZEN.isoformat()
+
+    def _raw(self, meta_overrides: dict | None = None) -> dict:
+        raw = _artefact_envelope(
+            odg.model.Datatype.VULNERABILITY_FINDING,
+            {
+                'package_name': 'curl',
+                'package_version': '8.0.0',
+                'severity': 'LOW',
+                'cve': 'CVE-2025-1',
+                'cvss_score': 1.0,
+            },
+        )
+        raw['meta'].pop('creation_date', None)
+        if meta_overrides:
+            raw['meta'].update(meta_overrides)
+        return raw
+
+    def _fill(
+        self,
+        raw: dict,
+        user_id: str | None = 'user-1',
+    ) -> dict:
+        with patch('metadata.datetime') as mock_dt:
+            mock_dt.datetime.now.return_value = self._FROZEN
+            metadata._fill_meta(raw, user_id=user_id)
+        return raw
+
+    def test_creation_date_set_to_server_time(self):
+        result = self._fill(self._raw())
+        assert result['meta']['creation_date'] == self._FROZEN_ISO
+
+    def test_creation_date_always_overwritten(self):
+        result = self._fill(self._raw({'creation_date': '2020-01-01T00:00:00'}))
+        assert result['meta']['creation_date'] == self._FROZEN_ISO
+
+    def test_last_update_set_to_server_time(self):
+        result = self._fill(self._raw({'last_update': '2020-01-01T00:00:00'}))
+        assert result['meta']['last_update'] == self._FROZEN_ISO
+
+    def test_author_set_from_user_id(self):
+        result = self._fill(self._raw(), user_id='alice')
+        assert result['meta']['author'] == 'alice'
+
+    def test_author_overwritten_on_second_call(self):
+        result = self._fill(self._raw({'author': 'original-author'}), user_id='updater')
+        assert result['meta']['author'] == 'updater'
+
+    def test_author_none_when_no_user_id(self):
+        result = self._fill(self._raw(), user_id=None)
+        assert result['meta']['author'] is None
+
+
+class TestDiscoveryDateDataKey:
+    """
+    Guards the discovery-date reuse age check: entries whose `last_update` exceeds `max_reuse_time`
+    must not reuse a persisted discovery date.
+    """
+
+    def _entry(self, last_update: str) -> dm.ArtefactMetaData:
+        return dm.ArtefactMetaData(
+            type=odg.model.Datatype.VULNERABILITY_FINDING,
+            meta={'last_update': last_update},
+            data={'package_name': 'curl', 'cve': 'CVE-2025-1'},
+        )
+
+    def _reuse_cfg(self) -> odg.findings.ReuseDiscoveryDate:
+        return odg.findings.ReuseDiscoveryDate(enabled=True, max_reuse_time='1d')
+
+    def test_fresh_entry_is_eligible(self):
+        fresh = datetime.datetime.now(datetime.UTC).isoformat()
+        assert (
+            metadata.discovery_date_data_key(
+                self._entry(fresh),
+                self._reuse_cfg(),
+            )
+            is not None
+        )
+
+    def test_stale_entry_is_not_eligible(self):
+        stale = (datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=2)).isoformat()
+        assert (
+            metadata.discovery_date_data_key(
+                self._entry(stale),
+                self._reuse_cfg(),
+            )
+            is None
+        )
+
+    def test_naive_last_update_treated_as_utc(self):
+        # legacy naive timestamps must not raise when compared against aware "now"
+        naive_stale = (
+            datetime.datetime.now(datetime.UTC).replace(tzinfo=None) - datetime.timedelta(days=2)
+        ).isoformat()
+        assert (
+            metadata.discovery_date_data_key(
+                self._entry(naive_stale),
+                self._reuse_cfg(),
+            )
+            is None
+        )

@@ -368,6 +368,7 @@ class ResponsibleAssigneeModes(enum.StrEnum):
 class Metadata:
     datasource: str
     type: str
+    author: str | None = None
     creation_date: datetime.datetime | str = None
     last_update: datetime.datetime | str | None = None
     responsibles: list[UserIdentity] | None = None
@@ -1002,7 +1003,7 @@ class OAuthUser(User):
 
     @property
     def key(self) -> str:
-        return _as_key(self.username, self.type, self.hostname)
+        return _as_key(self.username, self.type, self.issuer)
 
 
 class MetaRescoringRules(enum.StrEnum):

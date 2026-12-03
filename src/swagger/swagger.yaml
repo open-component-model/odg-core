@@ -202,10 +202,25 @@ components:
           $ref: '#/components/schemas/Datasource'
         type:
           $ref: '#/components/schemas/Datatype'
+        author:
+          type: string
+          nullable: true
+          readOnly: true
+          description: >-
+            Server-controlled: set from the authenticated session on every write.
+            Any client-supplied value is ignored.
         creation_date:
           type: string
+          readOnly: true
+          description: >-
+            Server-controlled: set on create and preserved on subsequent updates.
+            Any client-supplied value is ignored.
         last_update:
           type: string
+          readOnly: true
+          description: >-
+            Server-controlled: set to the server's UTC write time on every write.
+            Any client-supplied value is ignored.
         responsibles:
           type: array
           items:

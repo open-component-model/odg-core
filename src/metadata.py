@@ -1187,13 +1187,16 @@ class ArtefactMetadata(aiohttp.web.View):
             return aiohttp.web.Response()
 
         correlation_id = str(uuid.uuid4())
+        user_id = self.request.get(consts.REQUEST_USER_ID)
 
         logger.info(
             f'[{correlation_id}] Received PUT /artefacts/metadata request with {len(entries)=}',
         )
 
+        # `_fill_meta` stamps server-controlled meta (author + timestamps) in place, overwriting any
+        # client-supplied values (see `_fill_meta`).
         artefact_metadata = [
-            odg.model.ArtefactMetadata.from_dict(_fill_default_values(entry)) for entry in entries
+            odg.model.ArtefactMetadata.from_dict(_fill_meta(entry, user_id)) for entry in entries
         ]
 
         # determine all artefact/type combinations to query them at once afterwards
@@ -1248,7 +1251,9 @@ class ArtefactMetadata(aiohttp.web.View):
             finding_cfg.type: finding_cfg.reuse_discovery_date for finding_cfg in finding_cfgs
         }
 
-        def _group_key(entry: dm.ArtefactMetaData) -> tuple | None:
+        def _group_key(
+            entry: dm.ArtefactMetaData,
+        ) -> tuple | None:
             """
             Returns the shared key for artefact metadata entries that should share the same
             discovery date. Returns None if discovery date reuse is not configured for this type.
@@ -1257,7 +1262,12 @@ class ArtefactMetadata(aiohttp.web.View):
                 entry.type,
                 odg.findings.ReuseDiscoveryDate(),
             )
-            if not (data_key := discovery_date_data_key(entry, reuse_discovery_date)):
+            if not (
+                data_key := discovery_date_data_key(
+                    entry,
+                    reuse_discovery_date,
+                )
+            ):
                 # according to cfg, the discovery date should not be reused -> no need to store entry
                 return None
 
@@ -1341,17 +1351,14 @@ class ArtefactMetadata(aiohttp.web.View):
                 existing_entry.data = metadata_entry.data
 
                 # create new dict instead of patching it, otherwise it won't be updated in the db
-                del existing_entry.meta['last_update']
-                if 'responsibles' in existing_entry.meta:
-                    del existing_entry.meta['responsibles']
-                if 'assignee_mode' in existing_entry.meta:
-                    del existing_entry.meta['assignee_mode']
-                existing_entry.meta = dict(
-                    **existing_entry.meta,
-                    last_update=metadata_entry.meta['last_update'],
-                    responsibles=metadata_entry.meta.get('responsibles'),
-                    assignee_mode=metadata_entry.meta.get('assignee_mode'),
-                )
+                # (`meta` is a plain JSON column, so in-place mutation is not detected).
+                # `creation_date` is intentionally not overridden -> preserved from existing entry.
+                existing_entry.meta = existing_entry.meta | {
+                    'author': metadata_entry.meta.get('author'),
+                    'last_update': metadata_entry.meta['last_update'],
+                    'responsibles': metadata_entry.meta.get('responsibles'),
+                    'assignee_mode': metadata_entry.meta.get('assignee_mode'),
+                }
 
             if cache_ids_to_invalidate:
                 await db_session.execute(
@@ -1375,11 +1382,14 @@ class ArtefactMetadata(aiohttp.web.View):
 
         odg.audit.emit(
             action='findings_write',
-            user_id=self.request.get(consts.REQUEST_USER_ID),
+            user_id=user_id,
             odg_audit_outcome=odg.audit.Outcome.ALLOWED,
             odg_audit_detail={
                 'entries': len(artefact_metadata),
                 'counts_by_type': counts_by_type,
+                'datasources': sorted(
+                    {artefact_metadatum.meta.datasource for artefact_metadatum in artefact_metadata},
+                ),
                 # key identifies component/artefact/datasource/type/data-key without payload data
                 'keys': odg.audit.capped(
                     artefact_metadatum.key for artefact_metadatum in artefact_metadata
@@ -1396,7 +1406,7 @@ class ArtefactMetadata(aiohttp.web.View):
             # compliance tracking and are the highest-risk mutation
             odg.audit.emit(
                 action='rescoring_write',
-                user_id=self.request.get(consts.REQUEST_USER_ID),
+                user_id=user_id,
                 odg_audit_outcome=odg.audit.Outcome.ALLOWED,
                 odg_audit_detail={
                     'entries': len(rescorings),
@@ -1438,19 +1448,25 @@ class ArtefactMetadata(aiohttp.web.View):
         entries: list[dict] = body.get('entries', [])
 
         db_session: sqlasync.session.AsyncSession = self.request[consts.REQUEST_DB_SESSION]
+        user_id = self.request.get(consts.REQUEST_USER_ID)
 
         cache_ids_to_invalidate: set[str] = set()
         deleted_keys: set[str] = set()
+        deleted_datasources: set[str] = set()
 
         try:
             for entry in entries:
-                entry = _fill_default_values(entry)
+                # `id` (the delete key) derives from artefact/type/datasource/data-key only, so the
+                # server-controlled meta stamped here does not affect which row is deleted; the call
+                # keeps DELETE and PUT meta handling consistent.
+                _fill_meta(entry, user_id)
 
                 entry_metadata = odg.model.ArtefactMetadata.from_dict(entry)
                 artefact_metadata = du.to_db_artefact_metadata(
                     artefact_metadata=entry_metadata,
                 )
                 deleted_keys.add(entry_metadata.key)
+                deleted_datasources.add(entry_metadata.meta.datasource)
 
                 await db_session.execute(
                     sa.delete(dm.ArtefactMetaData).where(
@@ -1477,10 +1493,11 @@ class ArtefactMetadata(aiohttp.web.View):
 
         odg.audit.emit(
             action='findings_delete',
-            user_id=self.request.get(consts.REQUEST_USER_ID),
+            user_id=user_id,
             odg_audit_outcome=odg.audit.Outcome.ALLOWED,
             odg_audit_detail={
                 'entries': len(deleted_keys),
+                'datasources': sorted(deleted_datasources),
                 'keys': odg.audit.capped(deleted_keys),
             },
         )
@@ -1499,7 +1516,10 @@ def discovery_date_data_key(
 
     if reuse_discovery_date.max_reuse_time:
         last_update = datetime.datetime.fromisoformat(artefact_metadatum.meta.get('last_update'))
-        if last_update + reuse_discovery_date.max_reuse_time < datetime.datetime.now():
+        if last_update.tzinfo is None:
+            # legacy naive timestamps are interpreted as UTC, matching how writes are now stamped
+            last_update = last_update.replace(tzinfo=datetime.UTC)
+        if last_update + reuse_discovery_date.max_reuse_time < datetime.datetime.now(datetime.UTC):
             return None
 
     if artefact_metadatum.type == odg.model.Datatype.VULNERABILITY_FINDING:
@@ -1531,15 +1551,21 @@ def discovery_date_data_key(
     return artefact_metadatum.data_key
 
 
-def _fill_default_values(
+def _fill_meta(
     raw: dict,
+    user_id: str | None,
 ) -> dict:
+    """
+    Stamps server-controlled `author`, `creation_date` and `last_update` onto `raw['meta']`,
+    overwriting any client-supplied values, and returns `raw`. On update, `creation_date` is
+    preserved from the existing DB entry (see `ArtefactMetadata.put`).
+    """
     meta = raw['meta']
-    if not meta.get('last_update'):
-        meta['last_update'] = datetime.datetime.now().isoformat()
+    now = datetime.datetime.now(datetime.UTC).isoformat()
 
-    if not meta.get('creation_date'):
-        meta['creation_date'] = datetime.datetime.now().isoformat()
+    meta['author'] = user_id
+    meta['creation_date'] = now
+    meta['last_update'] = now
 
     return raw
 
