@@ -1195,10 +1195,9 @@ class ArtefactMetadata(aiohttp.web.View):
 
         # `_fill_meta` stamps server-controlled meta (author + timestamps) in place, overwriting any
         # client-supplied values (see `_fill_meta`).
-        artefact_metadata = []
-        for entry in entries:
-            _fill_meta(entry, user_id)
-            artefact_metadata.append(odg.model.ArtefactMetadata.from_dict(entry))
+        artefact_metadata = [
+            odg.model.ArtefactMetadata.from_dict(_fill_meta(entry, user_id)) for entry in entries
+        ]
 
         # determine all artefact/type combinations to query them at once afterwards
         artefacts = dict()
@@ -1555,11 +1554,11 @@ def discovery_date_data_key(
 def _fill_meta(
     raw: dict,
     user_id: str | None,
-) -> None:
+) -> dict:
     """
     Stamps server-controlled `author`, `creation_date` and `last_update` onto `raw['meta']`,
-    overwriting any client-supplied values. On update, `creation_date` is preserved from the
-    existing DB entry (see `ArtefactMetadata.put`).
+    overwriting any client-supplied values, and returns `raw`. On update, `creation_date` is
+    preserved from the existing DB entry (see `ArtefactMetadata.put`).
     """
     meta = raw['meta']
     now = datetime.datetime.now(datetime.UTC).isoformat()
@@ -1567,6 +1566,8 @@ def _fill_meta(
     meta['author'] = user_id
     meta['creation_date'] = now
     meta['last_update'] = now
+
+    return raw
 
 
 def _collect_compliance_summary_cache_ids(
