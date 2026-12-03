@@ -1193,16 +1193,12 @@ class ArtefactMetadata(aiohttp.web.View):
             f'[{correlation_id}] Received PUT /artefacts/metadata request with {len(entries)=}',
         )
 
-        # `_fill_meta` stamps server-controlled meta in place and returns the client-supplied
-        # `last_update`, which is kept only to preserve discovery-date reuse eligibility (the
-        # persisted `last_update` is the server write time, see `_fill_meta`).
+        # `_fill_meta` stamps server-controlled meta (author + timestamps) in place, overwriting any
+        # client-supplied values (see `_fill_meta`).
         artefact_metadata = []
-        incoming_last_update_by_id: dict[str, str | None] = {}
         for entry in entries:
-            incoming_last_update = _fill_meta(entry, user_id)
-            artefact_metadatum = odg.model.ArtefactMetadata.from_dict(entry)
-            artefact_metadata.append(artefact_metadatum)
-            incoming_last_update_by_id[artefact_metadatum.id] = incoming_last_update
+            _fill_meta(entry, user_id)
+            artefact_metadata.append(odg.model.ArtefactMetadata.from_dict(entry))
 
         # determine all artefact/type combinations to query them at once afterwards
         artefacts = dict()
@@ -1258,14 +1254,10 @@ class ArtefactMetadata(aiohttp.web.View):
 
         def _group_key(
             entry: dm.ArtefactMetaData,
-            last_update_override: str | None = None,
         ) -> tuple | None:
             """
             Returns the shared key for artefact metadata entries that should share the same
             discovery date. Returns None if discovery date reuse is not configured for this type.
-
-            `last_update_override` supplies the client's original `last_update` for incoming entries,
-            whose persisted `last_update` is the server write time rather than the finding's age.
             """
             reuse_discovery_date = reuse_discovery_date_by_type.get(
                 entry.type,
@@ -1275,7 +1267,6 @@ class ArtefactMetadata(aiohttp.web.View):
                 data_key := discovery_date_data_key(
                     entry,
                     reuse_discovery_date,
-                    last_update_override=last_update_override,
                 )
             ):
                 # according to cfg, the discovery date should not be reused -> no need to store entry
@@ -1341,11 +1332,7 @@ class ArtefactMetadata(aiohttp.web.View):
                 if not existing_entry:
                     # did not find existing database entry that matches the supplied metadata entry
                     # -> create new entry (and re-use discovery date if possible)
-                    group_key = _group_key(
-                        metadata_entry,
-                        last_update_override=incoming_last_update_by_id.get(metadata_entry.id),
-                    )
-                    if group_key:
+                    if group_key := _group_key(metadata_entry):
                         group_candidate = created_by_group.get(group_key) or existing_by_group.get(
                             group_key,
                         )
@@ -1532,19 +1519,14 @@ class ArtefactMetadata(aiohttp.web.View):
 def discovery_date_data_key(
     artefact_metadatum: dm.ArtefactMetaData,
     reuse_discovery_date: odg.findings.ReuseDiscoveryDate,
-    last_update_override: str | None = None,
 ) -> str | None:
     if not reuse_discovery_date.enabled:
         return None
 
     if reuse_discovery_date.max_reuse_time:
-        # `last_update` is server-controlled on write (see `_fill_meta`), so for incoming entries it
-        # no longer reflects the finding's actual age. `last_update_override` carries the client-
-        # supplied timestamp so the reuse-age check keeps rejecting stale findings; persisted entries
-        # pass None and use their stored `last_update`.
-        last_update_raw = last_update_override or artefact_metadatum.meta.get('last_update')
-        last_update = datetime.datetime.fromisoformat(last_update_raw)
+        last_update = datetime.datetime.fromisoformat(artefact_metadatum.meta.get('last_update'))
         if last_update.tzinfo is None:
+            # legacy naive timestamps are interpreted as UTC, matching how writes are now stamped
             last_update = last_update.replace(tzinfo=datetime.UTC)
         if last_update + reuse_discovery_date.max_reuse_time < datetime.datetime.now(datetime.UTC):
             return None
@@ -1581,25 +1563,18 @@ def discovery_date_data_key(
 def _fill_meta(
     raw: dict,
     user_id: str | None,
-) -> str | None:
+) -> None:
     """
     Stamps server-controlled `author`, `creation_date` and `last_update` onto `raw['meta']`,
-    overwriting any client-supplied values, and returns the client-supplied `last_update` (or None
-    if absent).
-
-    The returned timestamp must not be persisted; it is only used to preserve discovery-date reuse
-    eligibility, which depends on a finding's actual age rather than the server write time.
+    overwriting any client-supplied values. On update, `creation_date` is preserved from the
+    existing DB entry (see `ArtefactMetadata.put`).
     """
     meta = raw['meta']
     now = datetime.datetime.now(datetime.UTC).isoformat()
 
-    incoming_last_update = meta.get('last_update')
-
     meta['author'] = user_id
     meta['creation_date'] = now
     meta['last_update'] = now
-
-    return incoming_last_update
 
 
 def _collect_compliance_summary_cache_ids(

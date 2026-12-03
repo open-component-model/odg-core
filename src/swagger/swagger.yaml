@@ -219,7 +219,7 @@ components:
           type: string
           readOnly: true
           description: >-
-            Server-controlled: set to the server write time on every write.
+            Server-controlled: set to the server's UTC write time on every write.
             Any client-supplied value is ignored.
         responsibles:
           type: array
