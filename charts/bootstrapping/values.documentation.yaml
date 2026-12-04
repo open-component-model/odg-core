@@ -2032,6 +2032,12 @@ secrets:
           # - <any-role-defined-via-secrets.rbac.<name>.roles[].name>
           # e.g.
           # roles: ["reader"]
+          # note: extensions that write artefact metadata (artefact-enumerator, bdba, cache-manager,
+          # clamav, codeql, crypto, delivery-db-backup, ghas, osid, responsibles, sast, sbom-generator,
+          # sla-violation-profiler, trivy) must be assigned "writer" (or a role with "write-all").
+          # "reader" only grants GET requests and two POST query endpoints — writes will be rejected.
+          # e.g. for Kubernetes ServiceAccount tokens (sub = "system:serviceaccount:<ns>:<sa>"):
+          # roles: ["writer"]
         - roles: []
           # @param secrets.oidc-cfg.<name>.role_bindings[].subjects a list of subjects which should
           # be assigned to the defined roles
@@ -2042,7 +2048,8 @@ secrets:
             - type: ""
               # @param secrets.oidc-cfg.<name>.role_bindings[].subjects[].name the sub claim to match.
               # Interpreted as a Python regex (re.fullmatch), so plain values (e.g.
-              # "system:serviceaccount:default:my-sa") match literally, while patterns are also supported.
+              # "system:serviceaccount:odg:artefact-enumerator") match literally, while patterns like
+              # "system:serviceaccount:odg:.*" grant all SAs in the odg namespace.
               name: ""
 
   # @param secrets.ppms mapping of named PPMS credentials (name is freely selectable)
