@@ -12,6 +12,7 @@ import ssl
 import urllib.parse
 import uuid
 
+import cachetools
 import aiohttp
 import aiohttp.typedefs
 import aiohttp.web
@@ -43,7 +44,7 @@ logger = structlog.get_logger(__name__)
 
 SESSION_TOKEN_MAX_AGE = datetime.timedelta(minutes=5)
 
-_jwks_clients: dict[str, jwt.PyJWKClient] = {}
+_jwks_clients: cachetools.TTLCache[str, jwt.PyJWKClient] = cachetools.TTLCache(maxsize=16, ttl=300)
 REFRESH_TOKEN_MAX_AGE = datetime.timedelta(days=183)
 
 # POST /auth requires no authentication -> bound its body size (16 KiB is generous for login

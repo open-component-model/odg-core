@@ -891,7 +891,14 @@ _K8S_SA_TOKEN_PATH = pathlib.Path(
 
 
 def k8s_service_account_token_lookup() -> str:
-    return _K8S_SA_TOKEN_PATH.read_text()
+    try:
+        return _K8S_SA_TOKEN_PATH.read_text()
+    except FileNotFoundError:
+        logger.error(
+            'K8s SA token not found; ensure the projected volume is mounted',
+            token_path=str(_K8S_SA_TOKEN_PATH),
+        )
+        raise
 
 
 def github_auth_token_lookup(url: str, /) -> str | None:
