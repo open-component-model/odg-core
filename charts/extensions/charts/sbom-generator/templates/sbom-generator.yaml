@@ -69,6 +69,9 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            - name: sa-token
+              mountPath: /var/run/secrets/odg-delivery-token
+              readOnly: true
             - name: aws
               mountPath: /secrets/aws
             - name: bdba
@@ -95,6 +98,13 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
+        - name: sa-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3600
+                  audience: {{ required "global.deliveryServiceAudience must be set" .Values.global.deliveryServiceAudience }}
         - name: aws
           secret:
             secretName: secret-factory-aws

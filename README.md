@@ -112,6 +112,17 @@ To work with a KinD cluster:
 
 To clean up the KinD cluster: `kind delete clusters odg-devcontainer-cluster`
 
+#### Running extensions locally with OIDC auth
+
+Extensions running outside a pod have no projected SA token at the default path. Use `kubectl create token` to mint a short-lived token and point the extension at it via `ODG_SA_TOKEN_PATH`:
+
+```shell
+kubectl create token <extension-sa> -n odg --duration=8h > /tmp/odg-sa-token
+ODG_SA_TOKEN_PATH=/tmp/odg-sa-token uv run python -m <extension>
+```
+
+Replace `<extension-sa>` with the ServiceAccount name (e.g. `artefact-enumerator`) and `<extension>` with the module name (e.g. `artefact_enumerator`).
+
 ## Network Policies
 
 The `delivery-service` and `extensions` Helm charts ship a namespace-wide `default-deny`

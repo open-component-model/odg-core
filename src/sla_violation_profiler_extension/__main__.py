@@ -304,11 +304,11 @@ def main():
     if not (delivery_service_url := parsed_arguments.delivery_service_url):
         delivery_service_url = cfg.delivery_service_url
 
-    delivery_service_client = odg_client.DeliveryServiceClient.for_github(
+    delivery_service_client = odg_client.DeliveryServiceClient.for_oidc(
         routes=odg_client.DeliveryServiceRoutes(
             base_url=delivery_service_url,
         ),
-        token_lookup=lookups.github_auth_token_lookup,
+        token_lookup=lookups.k8s_service_account_token_lookup,
     )
 
     ocm_repository_lookup = lookups.init_ocm_repository_lookup()
