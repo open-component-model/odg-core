@@ -3,8 +3,8 @@ import collections.abc
 import dataclasses
 import datetime
 import enum
-import os
 import functools
+import os
 import pathlib
 import re
 import typing

@@ -80,7 +80,7 @@ spec:
                   - serviceAccountToken:
                       path: token
                       expirationSeconds: 3600
-                      audience: {{ required "global.deliveryServiceAudience must be set" .Values.global.deliveryServiceAudience }}
+                      audience: odg-delivery-service
             - name: delivery-db
               secret:
                 secretName: {{ .Values.deliveryDb.secretName }}

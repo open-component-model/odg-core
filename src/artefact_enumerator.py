@@ -665,11 +665,9 @@ def main():
     if not (delivery_service_url := parsed_arguments.delivery_service_url):
         delivery_service_url = extensions_cfg.artefact_enumerator.delivery_service_url
 
-    delivery_service_client = odg_client.DeliveryServiceClient.for_oidc(
-        routes=odg_client.DeliveryServiceRoutes(
-            base_url=delivery_service_url,
-        ),
-        token_lookup=lookups.k8s_service_account_token_lookup,
+    delivery_service_client = odg.util.build_delivery_service_client(
+        delivery_service_url=delivery_service_url,
+        parsed_arguments=parsed_arguments,
     )
 
     component_descriptor_lookup = lookups.init_component_descriptor_lookup(

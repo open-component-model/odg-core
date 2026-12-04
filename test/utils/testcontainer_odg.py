@@ -35,7 +35,7 @@ class OdgCoreContainer:
         image: str,
         db_url: str,
         secrets_dir: pathlib.Path | None = None,
-        shortcut_auth: bool = True,
+        disable_auth: bool = True,
         memory_limit: str = '6g',
         cpu_limit: float = 1.0,
         profile: str | None = None,
@@ -44,7 +44,7 @@ class OdgCoreContainer:
         self.image = image
         self.db_url = db_url
         self.secrets_dir = secrets_dir
-        self.shortcut_auth = shortcut_auth
+        self.disable_auth = disable_auth
         self.memory_limit = memory_limit
         self.cpu_limit = cpu_limit
         self.enable_memray = profile in ('memray', 'all')
@@ -95,8 +95,8 @@ class OdgCoreContainer:
         container.with_volume_mapping(str(self.logs_dir), '/results', 'rw')
 
         cmd = ['python3', '-m', 'app', '--productive', '--delivery-db-url', db_url]
-        if self.shortcut_auth:
-            cmd.append('--shortcut-auth')
+        if self.disable_auth:
+            cmd.append('--disable-auth')
         if self.enable_memray:
             cmd = [
                 'python3',

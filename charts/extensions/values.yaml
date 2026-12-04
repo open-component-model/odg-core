@@ -48,10 +48,6 @@ global:
   # Shared OTLP gRPC endpoint for extension workloads. Empty disables telemetry.
   # The operator sets this from the ODG CR context's `otlp_endpoint`.
   otlpEndpoint: ''
-  # Audience value for projected service account tokens used by extensions to
-  # authenticate against the delivery-service via OIDC. Must match the `audiences`
-  # list in the OidcCfg secret configured in the delivery-service.
-  deliveryServiceAudience: odg-delivery-service
 
 access-manager:
   cronjob:

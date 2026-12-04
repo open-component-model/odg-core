@@ -1816,8 +1816,12 @@ class User(aiohttp.web.View):
         """
         secret_factory = ctx_util.secret_factory()
         db_session: sqlasync.session.AsyncSession = self.request[consts.REQUEST_DB_SESSION]
-        user_id = self.request[consts.REQUEST_USER_ID]
-        user_role_names = self.request[consts.REQUEST_USER_ROLES]
+
+        # when the service runs with `--disable-auth`, the auth middleware short-circuits before
+        # populating the request with a user -> there is no authenticated user to describe
+        if (user_id := self.request.get(consts.REQUEST_USER_ID)) is None:
+            raise aiohttp.web.HTTPUnauthorized(text='no authenticated user (auth is disabled)')
+        user_role_names = self.request.get(consts.REQUEST_USER_ROLES, [])
 
         role_bindings = retrieve_role_bindings(secret_factory)
 

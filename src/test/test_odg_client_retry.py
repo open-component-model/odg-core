@@ -40,8 +40,56 @@ def test_odg_client_auth_route_retries_post(routes, max_retries):
     assert refresh_retry.total == expected_retry.total
 
 
+def test_for_anonymous_returns_anonymous_client(routes):
+    client = odg_client.DeliveryServiceClient.for_anonymous(routes=routes)
+
+    assert isinstance(client, odg_client._AnonymousDeliveryServiceClient)
+
+
+def test_anonymous_client_does_not_authenticate(routes):
+    client = odg_client.DeliveryServiceClient.for_anonymous(routes=routes)
+
+    # anonymous auth is a no-op and must not set a bearer token
+    client._authenticate()
+
+    assert not client._bearer_token
+
+
+def test_anonymous_client_sends_no_authorization_header(routes):
+    client = odg_client.DeliveryServiceClient.for_anonymous(routes=routes)
+
+    captured_headers = {}
+
+    class _Response:
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+
+    def _fake_request(method, url, headers, timeout, **kwargs):
+        captured_headers.update(headers)
+        return _Response()
+
+    client._session.request = _fake_request
+
+    client.request(url=f'{BASE_URL}/artefacts/metadata')
+
+    assert 'Authorization' not in captured_headers
+
+
 @pytest.mark.parametrize('max_retries', (None, 0, 5))
-def test_delivery_client_auth_route_retries_post(max_retries):
+def test_anonymous_client_auth_route_retries_post(routes, max_retries):
+    client = odg_client.DeliveryServiceClient.for_anonymous(
+        routes=routes,
+        max_retries=max_retries,
+    )
+
+    expected_retry = _expected_retry(max_retries)
+
+    auth_retry = client._session.get_adapter(routes.auth()).max_retries
+    assert 'POST' in auth_retry.allowed_methods
+    assert auth_retry.total == expected_retry.total
+
     routes = delivery.client.DeliveryServiceRoutes(base_url=BASE_URL)
     client = delivery.client.DeliveryServiceClient(
         routes=routes,

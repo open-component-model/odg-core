@@ -62,6 +62,8 @@ spec:
               readOnly: true
             - name: github
               mountPath: /secrets/github
+            - name: github-app
+              mountPath: /secrets/github-app
             - name: oci-registry
               mountPath: /secrets/oci-registry
             - name: extensions-cfg
@@ -84,10 +86,15 @@ spec:
                   - serviceAccountToken:
                       path: token
                       expirationSeconds: 3600
-                      audience: {{ required "global.deliveryServiceAudience must be set" .Values.global.deliveryServiceAudience }}
+                      audience: odg-delivery-service
             - name: github
               secret:
                 secretName: secret-factory-github
+                defaultMode: 288 # octal 0440: owner+group read-only
+                optional: true
+            - name: github-app
+              secret:
+                secretName: secret-factory-github-app
                 defaultMode: 288 # octal 0440: owner+group read-only
                 optional: true
             - name: oci-registry
