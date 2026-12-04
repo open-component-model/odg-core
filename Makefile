@@ -1,4 +1,4 @@
-.PHONY: help setup lint lint-staged format format-staged test build-clients build-core build-docker build-docker-local build-docker-local-amd64 build-docker-debug-local build-helm-local .check-build-prereqs run-db run clean
+.PHONY: help setup lint lint-staged format format-staged test test-fast build-clients build-core build-docker build-docker-local build-docker-local-amd64 build-docker-debug-local build-helm-local .check-build-prereqs run-db run clean
 
 # Configuration variables with defaults
 DB_PASSWORD ?= MyPassword
@@ -17,6 +17,7 @@ help:
 	@echo "  format         - Check code formatting with ruff"
 	@echo "  format-staged  - Check and apply formatting to staged files only"
 	@echo "  test           - Run pytest test suite"
+	@echo "  test-fast      - Run pytest test suite in parallel (pytest-xdist, -n 4)"
 	@echo "  build-clients  - Build bdba and odg client packages"
 	@echo "  build-core     - Build odg-core-libs package"
 	@echo "  build-docker   - Build Docker image"
@@ -141,7 +142,19 @@ test:
 		exit 1; \
 	fi
 
-# Performance testing
+# Faster local test runs via pytest-xdist. Pinned to a FIXED low worker count:
+# `-n auto` is a trap here because each worker spins up its own Postgres
+# testcontainer (see src/test/conftest.py), so high worker counts spend more on
+# container startup than they save. `make test` stays serial for CI
+# reproducibility and readable tracebacks.
+test-fast:
+	@echo "Running tests (parallel, -n 4)..."
+	@if uv run pytest src/test/ -n 4; then \
+		echo "Unittest executions succeeded"; \
+	else \
+		echo "Errors were found whilst executing unittests (see above)"; \
+		exit 1; \
+	fi
 test-perf:
 	@echo "Running performance tests..."
 	@if uv run pytest test/perf/ -c test/perf/pytest.ini; then \
