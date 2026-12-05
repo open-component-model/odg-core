@@ -30,9 +30,9 @@ global:
     # client label rendered onto DB-consuming pods, required once the database
     # chart's network policy runs with primary.networkPolicy.allowExternal=false
     # (upstream then admits only <fullname>-client=true pods in its namespace).
-    # NOTE: when the database chart is rendered without fullnameOverride (e.g.
-    # odg-operator's default helm template name), the upstream client's label
-    # key becomes `release-name-postgresql-client` — set it here accordingly.
+    # NOTE: when the database chart is rendered without fullnameOverride the
+    # upstream client's label key becomes `release-name-postgresql-client` —
+    # set it here accordingly.
     dbClientLabelKey: "delivery-db-client"
     dbClientLabelValue: "true"
     # pod labels selecting the in-namespace OpenTelemetry collector as an egress
@@ -46,7 +46,6 @@ global:
     # registries on non-443 ports, databases on non-5432 ports
     extraEgress: []
   # Shared OTLP gRPC endpoint for extension workloads. Empty disables telemetry.
-  # The operator sets this from the ODG CR context's `otlp_endpoint`.
   otlpEndpoint: ''
 
 access-manager:
@@ -210,17 +209,6 @@ issue-replicator:
       - apiGroups: [delivery-gear.gardener.cloud]
         resources: [backlogitems]
         verbs: [list, update, delete]
-odg-operator:
-  deployment:
-    resources:
-      requests:
-        memory: 150Mi
-        cpu: 50m
-      limits:
-        memory: 1Gi
-  enabled: false
-  extensionDefinitions: null
-  namespaceOverride: null
 osid:
   deployment:
     annotations: []
