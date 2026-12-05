@@ -36,7 +36,7 @@ dependencies = [
     "urllib3==2.8.0",
     "uvicorn==0.54.0",
     "watchdog==7.1.1",
-    "python-dateutil==2.9.0.post0",
+    "python-dateutil==4.0.0",
     "scipy==1.18.1",
     "numpy==2.5.5",
     "alembic==1.20.1",
