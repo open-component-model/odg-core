@@ -66,6 +66,12 @@ class Arguments:
         'name': '--cache-dir',
         'default': default_cache_dir,
     }
+    DISABLE_AUTH = {
+        'name': '--disable-auth',
+        'action': 'store_true',
+        'help': 'do not authenticate against the delivery-service (anonymous access); intended '
+        'for local development against a delivery-service that runs with auth disabled',
+    }
 
 
 scan_extension_arguments = [
@@ -75,6 +81,7 @@ scan_extension_arguments = [
     Arguments.FINDINGS_CFG_PATH,
     Arguments.DELIVERY_SERVICE_URL,
     Arguments.CACHE_DIR,
+    Arguments.DISABLE_AUTH,
 ]
 
 
@@ -91,6 +98,25 @@ def parse_args(
         )
 
     return parser.parse_args()
+
+
+def build_delivery_service_client(
+    delivery_service_url: str,
+    parsed_arguments: argparse.Namespace,
+) -> odg_client.DeliveryServiceClient:
+    """
+    Builds a delivery-service client for the given url. Uses anonymous (unauthenticated) access if
+    the `--disable-auth` flag was passed, otherwise OIDC with the k8s service-account token.
+    """
+    routes = odg_client.DeliveryServiceRoutes(base_url=delivery_service_url)
+
+    if getattr(parsed_arguments, 'disable_auth', False):
+        return odg_client.DeliveryServiceClient.for_anonymous(routes=routes)
+
+    return odg_client.DeliveryServiceClient.for_oidc(
+        routes=routes,
+        token_lookup=lookups.k8s_service_account_token_lookup,
+    )
 
 
 def handle_termination_signal(*args):
@@ -165,11 +191,9 @@ def process_backlog_items(
             delivery_service_url = extension_cfg.delivery_service_url
 
     if delivery_service_url:
-        delivery_service_client = odg_client.DeliveryServiceClient.for_github(
-            routes=odg_client.DeliveryServiceRoutes(
-                base_url=delivery_service_url,
-            ),
-            token_lookup=lookups.github_auth_token_lookup,
+        delivery_service_client = build_delivery_service_client(
+            delivery_service_url=delivery_service_url,
+            parsed_arguments=parsed_arguments,
         )
     else:
         delivery_service_client = None

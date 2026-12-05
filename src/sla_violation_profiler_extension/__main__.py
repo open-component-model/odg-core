@@ -289,6 +289,7 @@ def main():
             odg.util.Arguments.K8S_NAMESPACE,
             odg.util.Arguments.EXTENSIONS_CFG_PATH,
             odg.util.Arguments.DELIVERY_SERVICE_URL,
+            odg.util.Arguments.DISABLE_AUTH,
         ),
     )
 
@@ -304,11 +305,9 @@ def main():
     if not (delivery_service_url := parsed_arguments.delivery_service_url):
         delivery_service_url = cfg.delivery_service_url
 
-    delivery_service_client = odg_client.DeliveryServiceClient.for_github(
-        routes=odg_client.DeliveryServiceRoutes(
-            base_url=delivery_service_url,
-        ),
-        token_lookup=lookups.github_auth_token_lookup,
+    delivery_service_client = odg.util.build_delivery_service_client(
+        delivery_service_url=delivery_service_url,
+        parsed_arguments=parsed_arguments,
     )
 
     ocm_repository_lookup = lookups.init_ocm_repository_lookup()

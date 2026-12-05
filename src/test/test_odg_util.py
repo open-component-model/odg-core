@@ -1,5 +1,8 @@
+import argparse
+
 import odg.model
 import odg.util
+import odg_client
 
 
 def test_convert_none_to_empty_string():
@@ -112,3 +115,31 @@ def test_convert_none_to_empty_string_artefact_kind_preserved():
     # But string fields should be converted
     assert result.component_name == 'test-component'
     assert result.component_version == '1.0.0'
+
+
+def test_build_delivery_service_client_oidc_by_default():
+    client = odg.util.build_delivery_service_client(
+        delivery_service_url='https://delivery-service.example.com',
+        parsed_arguments=argparse.Namespace(disable_auth=False),
+    )
+
+    assert isinstance(client, odg_client._OidcDeliveryServiceClient)
+
+
+def test_build_delivery_service_client_anonymous_when_disable_auth():
+    client = odg.util.build_delivery_service_client(
+        delivery_service_url='https://delivery-service.example.com',
+        parsed_arguments=argparse.Namespace(disable_auth=True),
+    )
+
+    assert isinstance(client, odg_client._AnonymousDeliveryServiceClient)
+
+
+def test_build_delivery_service_client_defaults_to_oidc_without_flag():
+    # `disable_auth` absent entirely (e.g. an extension whose arg list omits it)
+    client = odg.util.build_delivery_service_client(
+        delivery_service_url='https://delivery-service.example.com',
+        parsed_arguments=argparse.Namespace(),
+    )
+
+    assert isinstance(client, odg_client._OidcDeliveryServiceClient)

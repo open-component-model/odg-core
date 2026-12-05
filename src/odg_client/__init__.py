@@ -229,6 +229,22 @@ class DeliveryServiceClient:
             max_retries=max_retries,
         )
 
+    @classmethod
+    def for_anonymous(
+        cls,
+        routes: DeliveryServiceRoutes,
+        max_retries: int | None = 5,
+    ) -> '_AnonymousDeliveryServiceClient':
+        """
+        Creates a client which performs no authentication and sends requests without an
+        `Authorization` header. Intended for local development against a delivery-service that
+        runs with authentication disabled.
+        """
+        return _AnonymousDeliveryServiceClient(
+            routes=routes,
+            max_retries=max_retries,
+        )
+
     def _openid_configuration(self):
         """
         response according to OpenID provider configuration response
@@ -973,6 +989,20 @@ class _OidcDeliveryServiceClient(DeliveryServiceClient):
 
         if not self._bearer_token:
             raise ValueError('delivery-service returned no bearer token upon authentication')
+
+
+class _AnonymousDeliveryServiceClient(DeliveryServiceClient):
+    def __init__(
+        self,
+        routes: DeliveryServiceRoutes,
+        max_retries: int | None = 5,
+    ):
+        self._routes = routes
+        self._setup_session(max_retries)
+
+    def _do_authenticate(self):
+        # no authentication: requests are sent without an `Authorization` header
+        pass
 
 
 def _normalise_github_hostname(github_url: str):

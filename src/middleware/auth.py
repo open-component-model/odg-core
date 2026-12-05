@@ -6,10 +6,13 @@ import enum
 import functools
 import hashlib
 import http
+import pathlib
 import re
+import ssl
 import urllib.parse
 import uuid
 
+import cachetools
 import aiohttp
 import aiohttp.typedefs
 import aiohttp.web
@@ -41,7 +44,7 @@ logger = structlog.get_logger(__name__)
 
 SESSION_TOKEN_MAX_AGE = datetime.timedelta(minutes=5)
 
-_jwks_clients: dict[str, jwt.PyJWKClient] = {}
+_jwks_clients: cachetools.TTLCache[str, jwt.PyJWKClient] = cachetools.TTLCache(maxsize=16, ttl=300)
 REFRESH_TOKEN_MAX_AGE = datetime.timedelta(days=183)
 
 # POST /auth requires no authentication -> bound its body size (16 KiB is generous for login
@@ -582,12 +585,21 @@ async def _get_jwks_client(
     if jwks_client is not None:
         return jwks_client
 
+    ssl_context = (
+        ssl.create_default_context(cafile=oidc_cfg.ca_bundle) if oidc_cfg.ca_bundle else None
+    )
+    headers = {}
+    if oidc_cfg.bearer_token_path:
+        token = pathlib.Path(oidc_cfg.bearer_token_path).read_text().strip()
+        headers['Authorization'] = f'Bearer {token}'
+
     try:
-        async with aiohttp.ClientSession() as session:
+        async with aiohttp.ClientSession(headers=headers) as session:
             async with session.get(
                 oidc_cfg.oidc_cfg_url,
                 timeout=aiohttp.ClientTimeout(total=10),
                 allow_redirects=False,
+                ssl=ssl_context,
             ) as resp:
                 resp.raise_for_status()
                 discovery = await resp.json()
@@ -609,7 +621,12 @@ async def _get_jwks_client(
         logger.warning(f'OIDC jwks_uri {jwks_uri!r} does not use HTTPS')
         raise aiohttp.web.HTTPUnauthorized
 
-    jwks_client = jwt.PyJWKClient(jwks_uri, cache_keys=True)
+    jwks_client = jwt.PyJWKClient(
+        jwks_uri,
+        cache_keys=True,
+        ssl_context=ssl_context,
+        headers=headers if headers else None,
+    )
     _jwks_clients[oidc_cfg.issuer] = jwks_client
     return jwks_client
 
@@ -1799,8 +1816,12 @@ class User(aiohttp.web.View):
         """
         secret_factory = ctx_util.secret_factory()
         db_session: sqlasync.session.AsyncSession = self.request[consts.REQUEST_DB_SESSION]
-        user_id = self.request[consts.REQUEST_USER_ID]
-        user_role_names = self.request[consts.REQUEST_USER_ROLES]
+
+        # when the service runs with `--disable-auth`, the auth middleware short-circuits before
+        # populating the request with a user -> there is no authenticated user to describe
+        if (user_id := self.request.get(consts.REQUEST_USER_ID)) is None:
+            raise aiohttp.web.HTTPUnauthorized(text='no authenticated user (auth is disabled)')
+        user_role_names = self.request.get(consts.REQUEST_USER_ROLES, [])
 
         role_bindings = retrieve_role_bindings(secret_factory)
 
