@@ -17,7 +17,6 @@ specific capability (scanning, reporting, replication, etc.); extensions share c
 - `src/odg/profiles.yaml` — ODG profiles
 - `src/odg/findings_cfg.yaml` - behavior per finding type (rescoring, SLA times, etc.)
 - `src/secrets/` — secret YAML templates (one type per subdirectory)
-- `extension-definitions.yaml` — extension definitions
 
 **Extensions** in `src/` (each maps to a Helm sub-chart under `charts/extensions/charts/<name>/`):
 - `access_manager_extension.py` — access manager
@@ -31,7 +30,6 @@ specific capability (scanning, reporting, replication, etc.); extensions share c
 - `ghas.py` — GitHub Advanced Security
 - `issue_replicator/` — GitHub issue replication
 - `malware/` + `freshclam/` — ClamAV malware scanning + virus-definition updater
-- `odg_operator/` — Kubernetes operator
 - `osid_extension/` — OS-ID detection
 - `responsibles_extension/` — responsible-user lookup
 - `sast.py` — SAST scanning
