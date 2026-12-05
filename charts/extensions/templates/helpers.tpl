@@ -30,9 +30,9 @@ is only granted where `patch_namespaced_*` is actually called (artefact-enumerat
 */}}
 {{/*
 Renders the OTel env vars shared by all ODG workloads. `global.otlpEndpoint` is
-always injected explicitly by the operator or service-provider-odg controller
-(empty disables tracing, non-empty exports to that collector). Helm propagates
-the global value to every extension sub-chart. Absent = empty = off.
+always injected explicitly by service-provider-odg controller (empty disables tracing,
+non-empty exports to that collector). Helm propagates the global value to every extension
+sub-chart. Absent = empty = off.
 
 Intended use inside each workload's env: block:
 
@@ -212,9 +212,8 @@ extra            raw egress rules appended verbatim from global.netpol.extraEgre
                  for targets the tiers cannot express (cross-namespace/external
                  collectors, egress proxies, non-443 registries, non-5432 DBs).
 
-The policy lands in `namespaceOverride | default target_namespace | default
-Release.Namespace` — matching the extension sub-charts (target_namespace) and
-the odg-operator sub-chart (namespaceOverride) alike.
+The policy lands in `target_namespace | default Release.Namespace` — matching the extension
+sub-charts (target_namespace).
 
 Intended use from an extension sub-chart template:
 
@@ -254,7 +253,7 @@ Intended use inside the pod template's labels of DB-consuming workloads:
 {{- $podName := index . 0 -}}
 {{- $ctx := index . 1 -}}
 {{- $needs := index . 2 | default dict -}}
-{{- $ns := $ctx.Values.namespaceOverride | default $ctx.Values.target_namespace | default $ctx.Release.Namespace -}}
+{{- $ns := $ctx.Values.target_namespace | default $ctx.Release.Namespace -}}
 {{- $dnsLabels := dict "kubernetes.io/metadata.name" "kube-system" -}}
 {{- $dnsPorts := list 53 8053 5353 -}}
 {{- $dnsNodeLocalIps := list "169.254.20.10" -}}

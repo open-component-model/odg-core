@@ -94,11 +94,7 @@ In `_process_compliance_snapshot_of_artefact()`, add a block after the last scan
 
 Add the new extension to the `options` list of the `extension` input (keep alphabetical order).
 
-### 9. extension-definitions.yaml
-
-Add an entry to `extension-definitions.yaml` (root of the repo) for the new scanner, following the pattern of existing scanner entries (e.g. `bdba`). Use `delivery-service` and `delivery-db` as dependencies, set `SCANNER.enabled: true` and `SCANNER.target_namespace: ${target_namespace}`, and add `SCANNER.deployment.annotations."resources.gardener.cloud/preserve-replicas": '"true"'`.
-
-### 10. Helm chart
+### 9. Helm chart
 
 Four touch-points in `charts/extensions/`:
 
