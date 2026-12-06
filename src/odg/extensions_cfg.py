@@ -41,7 +41,6 @@ class Services(enum.StrEnum):
     FINDINGS_REPORT = 'findingsReport'
     GHAS = 'ghas'
     ISSUE_REPLICATOR = 'issueReplicator'
-    ODG_OPERATOR = 'odg-operator'
     OSID = 'osid'
     PPMS = 'ppms'
     RESPONSIBLES = 'responsibles'
@@ -1066,23 +1065,6 @@ class CodeqlConfig(BacklogItemMixins):
 
 
 @dataclasses.dataclass
-class ExtensionDefinitionOcmReference:
-    component_name: str
-    component_version: str
-    artefact_name: str
-
-
-@dataclasses.dataclass(kw_only=True)
-class OdgOperatorConfig(ExtensionCfgMixins):
-    service: Services = Services.ODG_OPERATOR
-    required_extension_names: list[str] = dataclasses.field(default_factory=list)
-    extension_ocm_references: list[ExtensionDefinitionOcmReference] = dataclasses.field(
-        default_factory=list,
-    )
-    cluster_identity: str = 'default-cluster-identity'
-
-
-@dataclasses.dataclass
 class IssueReplicatorMapping(Mapping):
     """
     :param str github_repository
@@ -1425,7 +1407,6 @@ class ExtensionsConfiguration:
     findings_report: FindingsReportConfig | None
     ghas: GHASConfig | None
     issue_replicator: IssueReplicatorConfig | None
-    odg_operator: OdgOperatorConfig | None
     osid: OsId | None
     ppms_replication: PpmsReplication | None
     responsibles: ResponsiblesConfig | None

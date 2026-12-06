@@ -6,7 +6,7 @@ apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: {{ $podName }}
-  namespace: {{ .Values.target_namespace | default .Release.Namespace }}
+  namespace: {{ .Release.Namespace }}
 spec:
   schedule: {{ default "0 2 * * *" .Values.scheduleReport | quote }}
   concurrencyPolicy: Forbid
@@ -46,7 +46,7 @@ spec:
             - name: FINDINGS_CFG_PATH
               value: /findings_cfg/findings_cfg
             - name: K8S_TARGET_NAMESPACE
-              value: {{ .Values.target_namespace | default .Release.Namespace }}
+              value: {{ .Release.Namespace }}
             - name: ODG_LOG_LEVEL
               value: {{ .Values.logLevel | default "INFO" | quote }}
             {{- include "odg.otelEnv" (mergeOverwrite (deepCopy .) (dict "serviceName" "sla-report")) | nindent 12 }}
