@@ -129,7 +129,7 @@ capabilities:
 {{- end -}}
 
 {{- define "odg.rbac" -}}
-{{- $ns := .Values.target_namespace | default .Release.Namespace -}}
+{{- $ns := .Release.Namespace -}}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -171,7 +171,7 @@ apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: {{ .name }}
-  namespace: {{ .context.Values.target_namespace | default .context.Release.Namespace }}
+  namespace: {{ .context.Release.Namespace }}
 automountServiceAccountToken: false
 {{- end -}}
 
@@ -212,8 +212,7 @@ extra            raw egress rules appended verbatim from global.netpol.extraEgre
                  for targets the tiers cannot express (cross-namespace/external
                  collectors, egress proxies, non-443 registries, non-5432 DBs).
 
-The policy lands in `target_namespace | default Release.Namespace` — matching the extension
-sub-charts (target_namespace).
+The policy lands in the release namespace — matching the extension sub-charts.
 
 Intended use from an extension sub-chart template:
 
@@ -253,7 +252,7 @@ Intended use inside the pod template's labels of DB-consuming workloads:
 {{- $podName := index . 0 -}}
 {{- $ctx := index . 1 -}}
 {{- $needs := index . 2 | default dict -}}
-{{- $ns := $ctx.Values.target_namespace | default $ctx.Release.Namespace -}}
+{{- $ns := $ctx.Release.Namespace -}}
 {{- $dnsLabels := dict "kubernetes.io/metadata.name" "kube-system" -}}
 {{- $dnsPorts := list 53 8053 5353 -}}
 {{- $dnsNodeLocalIps := list "169.254.20.10" -}}

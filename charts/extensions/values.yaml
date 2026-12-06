@@ -286,7 +286,6 @@ sla-violation-profiler:
         memory: 256Mi
   enabled: false
   schedule: null
-  target_namespace: null
   ttl_seconds_after_finished: null
   successful_jobs_history_limit: null
   failed_jobs_history_limit: null

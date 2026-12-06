@@ -4,7 +4,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ $podName }}
-  namespace: {{ .Values.target_namespace | default .Release.Namespace }}
+  namespace: {{ .Release.Namespace }}
   {{- if default dict (.Values.deployment).annotations }}
   annotations:
   {{- range $annotation, $value := .Values.deployment.annotations }}
@@ -67,7 +67,7 @@ spec:
           - name: SECRET_FACTORY_PATH
             value: /secrets
           - name: K8S_TARGET_NAMESPACE
-            value: {{ .Values.target_namespace | default .Release.Namespace }}
+            value: {{ .Release.Namespace }}
           # keep the migration log identity: OTEL_SERVICE_NAME from the main
           # container does not reach init containers
           - name: OTEL_SERVICE_NAME
@@ -117,7 +117,7 @@ spec:
           - name: GITHUB_MAPPINGS_PATH
             value: /github_mappings/github_mappings
           - name: K8S_TARGET_NAMESPACE
-            value: {{ .Values.target_namespace | default .Release.Namespace }}
+            value: {{ .Release.Namespace }}
           - name: OTEL_EXPORTER_OTLP_ENDPOINT
             value: {{ .Values.otlpEndpoint | default "" | quote }}
           - name: OTEL_SERVICE_NAME
@@ -262,7 +262,7 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: allow-egress-from-delivery-service
-  namespace: {{ .Values.target_namespace | default .Release.Namespace }}
+  namespace: {{ .Release.Namespace }}
 spec:
   podSelector:
     matchLabels:
@@ -349,7 +349,7 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: allow-ingress-to-delivery-service
-  namespace: {{ .Values.target_namespace | default .Release.Namespace }}
+  namespace: {{ .Release.Namespace }}
 spec:
   podSelector:
     matchLabels:
