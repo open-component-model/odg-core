@@ -26,7 +26,7 @@ RUN zypper --non-interactive install --no-recommends \
     clamav \
     git-core \
     libclamunrar12 \
-    postgresql16 \
+    postgresql18 \
  && zypper --non-interactive clean --all \
  && mkdir -p /clamav-libs/usr/lib64 /clamav-libs/lib64 /pg-libs/usr/lib64 /pg-libs/lib64 /git-libs/usr/lib64 /git-libs/lib64 /git-libs/usr/libexec/git \
  && bash -euo pipefail -c ' \
@@ -41,7 +41,7 @@ RUN zypper --non-interactive install --no-recommends \
             esac; \
           done; \
     done \
-    && ldd /usr/lib/postgresql16/bin/pg_dump \
+    && ldd /usr/lib/postgresql18/bin/pg_dump \
         | awk '"'"'/=>/ && !/vdso/ && $3 != "not" {print $3}'"'"' \
         | while read -r lib; do \
             case "$lib" in \
@@ -187,7 +187,7 @@ COPY --from=aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d
 COPY --from=anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a \
     /syft /usr/local/bin/syft
 COPY --from=cbomkit-theia-builder /cbomkit-theia/cbomkit-theia /usr/local/bin/cbomkit-theia
-COPY --from=installer /usr/lib/postgresql16/bin/pg_dump /usr/local/bin/pg_dump
+COPY --from=installer /usr/lib/postgresql18/bin/pg_dump /usr/local/bin/pg_dump
 
 # clamav binaries (their shared libs and the dlopen-loaded libclamunrar are in /rootfs)
 COPY --from=installer /usr/sbin/clamd /usr/sbin/clamd
