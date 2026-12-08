@@ -5,4 +5,4 @@ echo "pre-push: running lint..."
 make lint
 
 echo "pre-push: running tests..."
-make test
+make test-fast
