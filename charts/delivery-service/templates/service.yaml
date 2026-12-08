@@ -2,7 +2,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: delivery-service
-  namespace: {{ .Values.target_namespace | default .Release.Namespace }}
+  namespace: {{ .Release.Namespace }}
   labels:
     app: delivery-service
 spec:
@@ -18,7 +18,7 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
   name: delivery-service
-  namespace: {{ .Values.target_namespace | default .Release.Namespace }}
+  namespace: {{ .Release.Namespace }}
 spec:
   parentRefs:
     - name: {{ default "open-delivery-gear" .Values.gatewayName }}
@@ -34,6 +34,8 @@ spec:
           port: {{ default 8080 .Values.servicePort }}
       timeouts:
         request: 15m
+{{- if .Values.httpRouteRetry.enabled }}
       retry:
         codes: [502, 503, 504]
         attempts: 3
+{{- end }}
