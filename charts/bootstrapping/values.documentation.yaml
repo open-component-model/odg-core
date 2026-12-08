@@ -2006,6 +2006,17 @@ secrets:
   # for machine-to-machine authentication using OIDC-compliant JWTs signed with RS256 (e.g.
   # Kubernetes ServiceAccount tokens, GitHub Actions OIDC tokens). Tokens signed with other
   # algorithms (e.g. ES256, RS512) are rejected.
+  #
+  # note: when running in-cluster, ODG automatically derives an entry named "k8s-cluster" for
+  # the extensions of this deployment, so no configuration is required for them:
+  # - issuer: the `iss` claim of the service account token mounted into the delivery-service
+  #   (on managed clusters, e.g. Gardener or Kyma, this is the external API server URL and
+  #   differs from https://kubernetes.default.svc.cluster.local)
+  # - audiences: ["odg-delivery-service"] (extensions get a token with this audience projected)
+  # - role_bindings: role "writer" for all service accounts of the namespace ODG is running in
+  # The entry is only derived in processes with a mounted service account token (delivery-service
+  # and access-manager). Define an entry named "k8s-cluster" to override it, other names are
+  # added alongside it.
   oidc-cfg:
     primary:
       # @param secrets.oidc-cfg.<name>.name name of the OIDC configuration
