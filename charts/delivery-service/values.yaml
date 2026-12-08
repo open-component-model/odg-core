@@ -50,9 +50,9 @@ netpol:
   # client label rendered onto the pods, required to reach a database whose
   # chart network policy runs with primary.networkPolicy.allowExternal=false
   # (upstream admits only <fullname>-client=true pods in its namespace).
-  # NOTE: when the database chart is rendered without fullnameOverride (e.g.
-  # odg-operator's default helm template name), the upstream client's label
-  # key becomes `release-name-postgresql-client` — set it here accordingly.
+  # NOTE: when the database chart is rendered without fullnameOverride the
+  # upstream client's label key becomes `release-name-postgresql-client` —
+  # set it here accordingly.
   dbClientLabelKey: "delivery-db-client"
   dbClientLabelValue: "true"
   # pod labels selecting the in-namespace OpenTelemetry collector as an egress
@@ -66,6 +66,9 @@ netpol:
   # non-443 ports, databases on non-5432 ports
   extraEgress: []
 host: delivery-service
+# Requires Gateway API >= v1.7 or experimental CRD
+httpRouteRetry:
+  enabled: false
 limitRange:
   defaultRequest:
     memory: 250Mi
@@ -77,6 +80,4 @@ limitRange:
 # `http://telemetry-opentelemetry-collector.<target-namespace>:4317` when this
 # value was absent; that derivation was removed, so an absent endpoint now
 # means no telemetry. Set it explicitly to keep exporting to the collector.
-# When deployed via the ODG operator, this value is injected from the ODG CR
-# context's `otlp_endpoint` (see extension-definitions.yaml).
 # otlpEndpoint: 'http://telemetry-opentelemetry-collector.<target-namespace>:4317'

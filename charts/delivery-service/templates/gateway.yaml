@@ -5,7 +5,7 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
   name: {{ $name }}
-  namespace: {{ .Values.target_namespace | default .Release.Namespace }}
+  namespace: {{ .Release.Namespace }}
   {{- if default dict (.Values.gateway).annotations }}
   annotations:
     {{- range $annotation, $value := default dict .Values.gateway.annotations }}

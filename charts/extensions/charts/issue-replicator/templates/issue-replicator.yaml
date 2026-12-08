@@ -7,7 +7,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: issuereplicator
-  namespace: {{ .Values.target_namespace | default .Release.Namespace }}
+  namespace: {{ .Release.Namespace }}
   {{- if default dict (.Values.deployment).annotations }}
   annotations:
   {{- range $annotation, $value := .Values.deployment.annotations }}
@@ -54,7 +54,7 @@ spec:
             - name: OCM_REPO_MAPPINGS_PATH
               value: /ocm_repo_mappings/ocm_repo_mappings
             - name: K8S_TARGET_NAMESPACE
-              value: {{ .Values.target_namespace | default .Release.Namespace }}
+              value: {{ .Release.Namespace }}
             - name: ODG_LOG_LEVEL
               value: {{ .Values.logLevel | default "INFO" | quote }}
             {{- include "odg.otelEnv" . | nindent 12 }}

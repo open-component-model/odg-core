@@ -7,7 +7,7 @@ apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: {{ $podName }}
-  namespace: {{ .Values.target_namespace | default .Release.Namespace }}
+  namespace: {{ .Release.Namespace }}
 spec:
   schedule: {{ default "*/10 * * * *" .Values.schedule | quote }} # schedule contains asterisks, quote to avoid yaml parser errors
   concurrencyPolicy: Forbid
@@ -47,7 +47,7 @@ spec:
                 - name: SECRET_FACTORY_PATH
                   value: /secrets
                 - name: K8S_TARGET_NAMESPACE
-                  value: {{ .Values.target_namespace | default .Release.Namespace }}
+                  value: {{ .Release.Namespace }}
                 - name: ODG_LOG_LEVEL
                   value: {{ .Values.logLevel | default "INFO" | quote }}
                 {{- include "odg.otelEnv" . | nindent 16 }}
