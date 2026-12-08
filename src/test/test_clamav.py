@@ -211,13 +211,17 @@ def test_wait_for_clamd_socket_success():
             open(sock_path, 'w').close()
 
         threading.Thread(target=_create, daemon=True).start()
-        _entrypoint._wait_for_clamd_socket(sock_path, timeout=5)
+        _entrypoint._wait_for_clamd_socket(sock_path, timeout=5, poll_interval=0.01)
         assert os.path.exists(sock_path)
 
 
 def test_wait_for_clamd_socket_timeout():
     with pytest.raises(TimeoutError, match='clamd socket'):
-        _entrypoint._wait_for_clamd_socket('/nonexistent/clamd.sock', timeout=0.1)
+        _entrypoint._wait_for_clamd_socket(
+            '/nonexistent/clamd.sock',
+            timeout=0.1,
+            poll_interval=0.01,
+        )
 
 
 def test_wait_for_virus_db_success():
@@ -229,13 +233,13 @@ def test_wait_for_virus_db_success():
             open(f'{tmp}/daily.cld', 'w').close()
 
         threading.Thread(target=_create, daemon=True).start()
-        _entrypoint._wait_for_virus_db(db_dir=tmp, timeout=5)
+        _entrypoint._wait_for_virus_db(db_dir=tmp, timeout=5, poll_interval=0.01)
 
 
 def test_wait_for_virus_db_timeout():
     with tempfile.TemporaryDirectory() as tmp:
         with pytest.raises(TimeoutError, match='virus definitions'):
-            _entrypoint._wait_for_virus_db(db_dir=tmp, timeout=0.1)
+            _entrypoint._wait_for_virus_db(db_dir=tmp, timeout=0.1, poll_interval=0.01)
 
 
 def test_wait_for_virus_db_requires_both_main_and_daily():
@@ -243,7 +247,7 @@ def test_wait_for_virus_db_requires_both_main_and_daily():
         open(f'{tmp}/main.cvd', 'w').close()
         # daily is missing — should time out
         with pytest.raises(TimeoutError):
-            _entrypoint._wait_for_virus_db(db_dir=tmp, timeout=0.1)
+            _entrypoint._wait_for_virus_db(db_dir=tmp, timeout=0.1, poll_interval=0.01)
 
 
 def test_wait_for_virus_db_accepts_cld_suffix():
