@@ -66,6 +66,9 @@ netpol:
   # non-443 ports, databases on non-5432 ports
   extraEgress: []
 host: delivery-service
+# Requires Gateway API >= v1.7 or experimental CRD
+httpRouteRetry:
+  enabled: false
 limitRange:
   defaultRequest:
     memory: 250Mi
