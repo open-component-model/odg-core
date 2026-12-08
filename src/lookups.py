@@ -4,6 +4,8 @@ import dataclasses
 import datetime
 import enum
 import functools
+import os
+import pathlib
 import re
 import typing
 import urllib.parse
@@ -878,6 +880,25 @@ def github_repo_lookup(
         return gh_api.repository(org, repo)
 
     return github_repo_lookup
+
+
+_K8S_SA_TOKEN_PATH = pathlib.Path(
+    os.environ.get(
+        'ODG_SA_TOKEN_PATH',
+        '/var/run/secrets/odg-delivery-token/token',
+    ),
+)
+
+
+def k8s_service_account_token_lookup() -> str:
+    try:
+        return _K8S_SA_TOKEN_PATH.read_text()
+    except FileNotFoundError:
+        logger.error(
+            'K8s SA token not found; ensure the projected volume is mounted',
+            token_path=str(_K8S_SA_TOKEN_PATH),
+        )
+        raise
 
 
 def github_auth_token_lookup(url: str, /) -> str | None:

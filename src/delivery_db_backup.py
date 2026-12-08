@@ -23,7 +23,6 @@ import odg.extensions_cfg
 import odg.logging_cfg
 import odg.telemetry
 import odg.util
-import odg_client
 import paths
 import secret_mgmt
 import secret_mgmt.oci_registry
@@ -262,6 +261,7 @@ def main():
             odg.util.Arguments.KUBECONFIG,
             odg.util.Arguments.K8S_NAMESPACE,
             odg.util.Arguments.EXTENSIONS_CFG_PATH,
+            odg.util.Arguments.DISABLE_AUTH,
         ),
     )
     namespace = parsed_arguments.k8s_namespace
@@ -289,11 +289,9 @@ def main():
     backup_retention_count = delivery_db_backup_cfg.backup_retention_count
     initial_version = delivery_db_backup_cfg.initial_version
 
-    delivery_service_client = odg_client.DeliveryServiceClient.for_github(
-        routes=odg_client.DeliveryServiceRoutes(
-            base_url=delivery_service_url,
-        ),
-        token_lookup=lookups.github_auth_token_lookup,
+    delivery_service_client = odg.util.build_delivery_service_client(
+        delivery_service_url=delivery_service_url,
+        parsed_arguments=parsed_arguments,
     )
 
     greatest_versions = delivery_service_client.greatest_component_versions(

@@ -28,6 +28,9 @@ spec:
             {{- toYaml . | nindent 12 }}
           {{- end }}
           serviceAccountName: {{ .Chart.Name }}
+          # required to derive the default k8s oidc-cfg (see SecretFactory); without it, role
+          # bindings of OIDC service accounts are revoked as "no longer configured"
+          automountServiceAccountToken: true
           securityContext:
             {{- include "odg.podSecurityContext" . | nindent 12 }}
           containers:

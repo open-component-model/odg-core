@@ -2,16 +2,21 @@ import collections.abc
 import dataclasses
 import enum
 import os
+import pathlib
+import re
 import typing
 
 import dacite
 import dacite.exceptions
+import jwt
 import structlog
 import yaml
 
 import util
 
 logger = structlog.get_logger(__name__)
+
+_K8S_SA_DIR = pathlib.Path('/var/run/secrets/kubernetes.io/serviceaccount')
 
 
 @dataclasses.dataclass
@@ -169,6 +174,55 @@ class SecretFactory:
         secrets_dict: dict[str, dict[str, object]],
     ):
         self._secrets_dict = secrets_dict
+        self._inject_k8s_oidc_cfg()
+
+    def _inject_k8s_oidc_cfg(self):
+        token_path = _K8S_SA_DIR / 'token'
+        if not token_path.exists():
+            logger.info('no k8s service account token found, skipping default oidc-cfg injection')
+            return
+
+        import secret_mgmt.oauth_cfg
+
+        try:
+            # kubelet-mounted token is trusted locally; signature is verified by the auth
+            # middleware against the issuer's JWKS for incoming tokens
+            issuer = jwt.decode(
+                token_path.read_text().strip(),
+                options={'verify_signature': False},
+            )['iss']
+            namespace = (_K8S_SA_DIR / 'namespace').read_text().strip()
+
+            k8s_cfg = secret_mgmt.oauth_cfg.OidcCfg(
+                name='k8s-cluster',
+                issuer=issuer,
+                audiences=['odg-delivery-service'],
+                # namespace is the effective trust boundary: anyone able to create pods here can
+                # mount any SA of this namespace; the audience restricts to explicitly projected
+                # tokens
+                role_bindings=[
+                    secret_mgmt.oauth_cfg.RoleBinding(
+                        subjects=[
+                            secret_mgmt.oauth_cfg.Subject(
+                                type=secret_mgmt.oauth_cfg.SubjectType.OIDC_SUB,
+                                name=rf'system:serviceaccount:{re.escape(namespace)}:[^:]+',
+                            ),
+                        ],
+                        roles=['writer'],
+                    ),
+                ],
+                ca_bundle=str(_K8S_SA_DIR / 'ca.crt'),
+                bearer_token_path=str(token_path),
+            )
+        except Exception:
+            logger.warning(
+                'failed to derive k8s oidc-cfg from service account token, skipping default '
+                'oidc-cfg injection',
+                exc_info=True,
+            )
+            return
+
+        self._secrets_dict.setdefault('oidc-cfg', {}).setdefault('k8s-cluster', k8s_cfg)
 
     def __dir__(self):
         # prepend factory methods (improve REPL-shell experience)

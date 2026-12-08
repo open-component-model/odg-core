@@ -713,7 +713,10 @@ class Rescore(aiohttp.web.View):
         body = await self.request.json()
         rescorings_raw: list[dict] = body.get('entries', [])
 
-        user_id = self.request[consts.REQUEST_USER_ID]
+        # when the service runs with `--disable-auth`, the auth middleware short-circuits before
+        # populating the request with a user -> a rescoring cannot be attributed to a user
+        if (user_id := self.request.get(consts.REQUEST_USER_ID)) is None:
+            raise aiohttp.web.HTTPUnauthorized(text='no authenticated user (auth is disabled)')
         db_session: sqlasync.session.AsyncSession = self.request[consts.REQUEST_DB_SESSION]
 
         user = await db_session.get(dm.User, user_id)

@@ -93,6 +93,10 @@ class OidcCfg:
     issuer: str
     audiences: list[str]
     role_bindings: list[RoleBinding] = dataclasses.field(default_factory=list)
+    ca_bundle: str | None = None  # path to PEM CA bundle for TLS verification of issuer endpoints
+    bearer_token_path: str | None = (
+        None  # path to bearer token for authenticated discovery (K8s API server)
+    )
 
     def __post_init__(self):
         if not self.issuer.startswith('https://'):

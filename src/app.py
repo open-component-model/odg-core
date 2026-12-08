@@ -48,7 +48,13 @@ def parse_args():
     parser.add_argument('--productive', action='store_true', default=False)
     parser.add_argument('--port', default=5000, type=int)
     parser.add_argument('--max-workers', default=4, type=int)
-    parser.add_argument('--shortcut-auth', action='store_true', default=False)
+    parser.add_argument('--disable-auth', action='store_true', default=False)
+    parser.add_argument(
+        '--shortcut-auth',
+        action='store_true',
+        default=False,
+        help='deprecated, use --disable-auth',
+    )
     parser.add_argument(
         '--json-logs',
         action=argparse.BooleanOptionalAction,
@@ -371,6 +377,9 @@ async def initialise_app():
     loop.set_default_executor(executor)
 
     if parsed_arguments.shortcut_auth:
+        logger.warning('--shortcut-auth is deprecated, use --disable-auth instead')
+
+    if parsed_arguments.disable_auth or parsed_arguments.shortcut_auth:
         default_auth = middleware.auth.AuthType.NONE
     else:
         default_auth = middleware.auth.AuthType.BEARER

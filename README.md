@@ -112,6 +112,30 @@ To work with a KinD cluster:
 
 To clean up the KinD cluster: `kind delete clusters odg-devcontainer-cluster`
 
+#### Running extensions locally
+
+**Against a delivery-service with OIDC auth (a cluster is available):**
+
+Extensions running outside a pod have no projected SA token at the default path. Use `kubectl create token` to mint a short-lived token for the delivery-service audience and point the extension at it via `ODG_SA_TOKEN_PATH`:
+
+```shell
+kubectl create token <extension-sa> -n odg --audience=odg-delivery-service --duration=8h > /tmp/odg-sa-token
+ODG_SA_TOKEN_PATH=/tmp/odg-sa-token uv run python -m <extension>
+```
+
+Replace `<extension-sa>` with the ServiceAccount name (e.g. `artefact-enumerator`) and `<extension>` with the module name (e.g. `artefact_enumerator`). The `--audience` must match the `audiences` list in the delivery-service's `OidcCfg` (defaults to `odg-delivery-service`).
+
+**Against a locally-run delivery-service with auth disabled (no cluster):**
+
+Start the delivery-service with `--disable-auth` and run the extension with `--disable-auth` too. The service then serves requests anonymously (`AuthType.NONE`) and the extension sends no bearer token:
+
+```shell
+uv run python -m <extension> --disable-auth
+```
+
+> **Note:** `--disable-auth` is for the API and extensions only — it does **not** make the delivery-dashboard (`odg-ui`) usable. The UI gates on a session token obtained through the login flow and offers no anonymous path, so with auth disabled it stays stuck on the login screen (and `/auth/configs` is empty, leaving nothing to log in with). To use the dashboard locally, run the delivery-service with auth enabled and a real OAuth/OIDC configuration instead.
+
+
 ## Network Policies
 
 The `delivery-service` and `extensions` Helm charts ship a namespace-wide `default-deny`

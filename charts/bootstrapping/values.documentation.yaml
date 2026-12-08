@@ -2006,6 +2006,17 @@ secrets:
   # for machine-to-machine authentication using OIDC-compliant JWTs signed with RS256 (e.g.
   # Kubernetes ServiceAccount tokens, GitHub Actions OIDC tokens). Tokens signed with other
   # algorithms (e.g. ES256, RS512) are rejected.
+  #
+  # note: when running in-cluster, ODG automatically derives an entry named "k8s-cluster" for
+  # the extensions of this deployment, so no configuration is required for them:
+  # - issuer: the `iss` claim of the service account token mounted into the delivery-service
+  #   (on managed clusters, e.g. Gardener or Kyma, this is the external API server URL and
+  #   differs from https://kubernetes.default.svc.cluster.local)
+  # - audiences: ["odg-delivery-service"] (extensions get a token with this audience projected)
+  # - role_bindings: role "writer" for all service accounts of the namespace ODG is running in
+  # The entry is only derived in processes with a mounted service account token (delivery-service
+  # and access-manager). Define an entry named "k8s-cluster" to override it, other names are
+  # added alongside it.
   oidc-cfg:
     primary:
       # @param secrets.oidc-cfg.<name>.name name of the OIDC configuration
@@ -2032,6 +2043,12 @@ secrets:
           # - <any-role-defined-via-secrets.rbac.<name>.roles[].name>
           # e.g.
           # roles: ["reader"]
+          # note: extensions that write artefact metadata (artefact-enumerator, bdba, cache-manager,
+          # clamav, codeql, crypto, delivery-db-backup, ghas, osid, responsibles, sast, sbom-generator,
+          # sla-violation-profiler, trivy) must be assigned "writer" (or a role with "write-all").
+          # "reader" only grants GET requests and two POST query endpoints — writes will be rejected.
+          # e.g. for Kubernetes ServiceAccount tokens (sub = "system:serviceaccount:<ns>:<sa>"):
+          # roles: ["writer"]
         - roles: []
           # @param secrets.oidc-cfg.<name>.role_bindings[].subjects a list of subjects which should
           # be assigned to the defined roles
@@ -2042,7 +2059,8 @@ secrets:
             - type: ""
               # @param secrets.oidc-cfg.<name>.role_bindings[].subjects[].name the sub claim to match.
               # Interpreted as a Python regex (re.fullmatch), so plain values (e.g.
-              # "system:serviceaccount:default:my-sa") match literally, while patterns are also supported.
+              # "system:serviceaccount:odg:artefact-enumerator") match literally, while patterns like
+              # "system:serviceaccount:odg:.*" grant all SAs in the odg namespace.
               name: ""
 
   # @param secrets.ppms mapping of named PPMS credentials (name is freely selectable)
