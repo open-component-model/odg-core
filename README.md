@@ -154,12 +154,32 @@ Tuning knobs (defaults work on upstream Kubernetes, Gardener shoots, and OpenShi
 | --- | --- |
 | `dnsNamespaceLabels` / `dnsPorts` / `dnsNodeLocalIps` | Where and how Cluster-DNS is reachable (CoreDNS `8053`, OpenShift `5353`, NodeLocal DNSCache `169.254.20.10`) |
 | `postgresCidrs` | Egress to databases outside the cluster |
+| `dbPodLabels` | Pod labels selecting an in-namespace database for the egress tier (empty = `app.kubernetes.io/name=postgresql` + `app.kubernetes.io/component=primary`; replaces, does not merge with, the default) |
+| `databaseIngress.enabled` / `databaseIngress.port` | `delivery-service` chart only: renders `allow-ingress-to-delivery-db` for a self-hosted database (default off) |
 | `dbClientLabelKey` / `dbClientLabelValue` | Pod label required to connect to a tightened DB policy (`allowExternal: false`) |
 | `otlpCollectorLabels` | Selector for the in-namespace OTLP collector |
 | `gatewayNamespaceNames` | Extra namespaces allowed to ingress the delivery-service (empty list honoured; unset defaults to `envoy-gateway-system`) |
 | `extraEgress` | Raw egress rules appended verbatim (proxies, non-`443` registries, cross-namespace collectors) |
 
 Pod-to-pod traffic on ports other than the listed ones is denied by default.
+
+### Database and network policies
+
+ODG does not ship a database. Under the namespace-wide `default-deny`, the clients
+(delivery-service and the DB-consuming extensions) get *egress* from the policies above,
+but whoever runs the database must allow the *ingress*:
+
+| Database | Egress (ODG side) | Ingress (your side) |
+| --- | --- | --- |
+| External / managed (RDS, Cloud SQL, BTP, ...) | `postgresCidrs` must cover the DB's IP range (hostnames resolve via DNS, but the policy matches IPs); other ports or namespaces via `extraEgress` | none in the cluster — control it at the DB's firewall / security group |
+| Self-hosted in the same namespace | pods must match `dbPodLabels` (default: Bitnami labels) and listen on `5432` | set `netpol.databaseIngress.enabled=true` in the `delivery-service` chart, or ship your own policy admitting pods labelled `delivery-db-client=true` on `5432` |
+| Self-hosted in another namespace | `extraEgress` with a `namespaceSelector` / `podSelector` | policy in the DB's namespace admitting the ODG namespace |
+
+Client pods carry the label `dbClientLabelKey=dbClientLabelValue` (default
+`delivery-db-client=true`); your ingress policy should key on it. Keep
+`netpol.dbPodLabels` (delivery-service) and `global.netpol.dbPodLabels` (extensions) in sync.
+Set `disableDefaultDenyPolicy: true` in the `delivery-service` chart if your platform already
+enforces a namespace baseline.
 
 ## Documentation
 

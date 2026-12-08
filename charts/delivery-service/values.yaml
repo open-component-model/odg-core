@@ -41,6 +41,24 @@ netpol:
   # only the in-cluster postgres pods (label pair app.kubernetes.io/name=postgresql
   # + component=primary, stable across deployments) are reachable.
   postgresCidrs: []
+  # pod labels selecting the in-namespace database pods (port 5432); used for
+  # the egress tier and for databaseIngress below. Empty falls back to
+  # app.kubernetes.io/name=postgresql + app.kubernetes.io/component=primary
+  # (Bitnami chart / ODG's local setup); set this for any other self-hosted
+  # Postgres. Replaces (does not merge with) the default pair. Keep in sync
+  # with global.netpol.dbPodLabels of the extensions chart.
+  dbPodLabels: {}
+  # Optional ingress policy for a self-hosted database in this namespace.
+  # Under the namespace-wide default-deny the database pods are unreachable
+  # unless some policy admits the clients — the database chart used to
+  # provide that. Enable this if your database does not ship its own policy;
+  # leave disabled for external databases or when the database chart already
+  # renders one. Admits TCP `port` to pods matching dbPodLabels from pods
+  # carrying the dbClientLabelKey/Value label (rendered onto the delivery-
+  # service and all DB-consuming extensions).
+  databaseIngress:
+    enabled: false
+    port: 5432
   # namespaces allowed to ingress beyond same-namespace pods (matched via the
   # standard kubernetes.io/metadata.name label). An explicitly empty list
   # renders no extra namespaces (gateway data plane inside the release

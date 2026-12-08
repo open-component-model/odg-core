@@ -1,0 +1,23 @@
+{{- $np := .Values.netpol | default dict -}}
+{{- $dbIngress := $np.databaseIngress | default dict -}}
+{{- if $dbIngress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-to-delivery-db
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- toYaml ($np.dbPodLabels | default (dict "app.kubernetes.io/name" "postgresql" "app.kubernetes.io/component" "primary")) | nindent 6 }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{ $np.dbClientLabelKey | default "delivery-db-client" }}: {{ $np.dbClientLabelValue | default "true" | quote }}
+      ports:
+        - port: {{ $dbIngress.port | default 5432 }}
+          protocol: TCP
+{{- end }}
