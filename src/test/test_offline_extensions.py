@@ -33,7 +33,6 @@ EXTENSION_MODULES = [
     'bdba_extension.__main__',
     'issue_replicator.__main__',
     'malware.__main__',
-    'odg_operator.__main__',
     'freshclam.__main__',
     'trivy_extension.__main__',
 ]
