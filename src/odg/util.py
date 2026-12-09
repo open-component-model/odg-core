@@ -10,7 +10,7 @@ import time
 import traceback
 import uuid
 
-import kubernetes.client.rest
+import kubernetes.client.exceptions
 import oci.client
 import ocm
 import structlog
@@ -232,7 +232,7 @@ def process_backlog_items(
                     namespace=namespace,
                     kubernetes_api=_kubernetes_api,
                 )
-            except kubernetes.client.rest.NotFoundException as e:
+            except kubernetes.client.exceptions.NotFoundException as e:
                 logger.warning(
                     'backlog item could not be claimed: no longer exists, skipping',
                     error=str(e),
