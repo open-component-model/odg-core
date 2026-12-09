@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 # pointing at the first test's (by-then-dropped) database
 _pool_size_counter = itertools.count(start=100)
 
-POSTGRES_IMAGE = os.environ.get('ODG_TEST_POSTGRES_IMAGE', 'postgres:16')
+POSTGRES_IMAGE = os.environ.get('ODG_TEST_POSTGRES_IMAGE', 'postgres:18')
 POSTGRES_USER = os.environ.get('ODG_TEST_DB_USER', 'odg-user')
 POSTGRES_PASSWORD = os.environ.get('ODG_TEST_DB_PASSWORD', 'changeme')
 POSTGRES_DB = os.environ.get('ODG_TEST_DB_NAME', 'postgres')

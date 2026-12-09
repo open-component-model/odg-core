@@ -27,6 +27,12 @@ global:
     # only the in-cluster postgres pods (label pair app.kubernetes.io/name=postgresql
     # + component=primary, stable across deployments) are reachable.
     postgresCidrs: []
+    # pod labels selecting the in-namespace database pods (port 5432). Empty falls
+    # back to app.kubernetes.io/name=postgresql + app.kubernetes.io/component=primary
+    # (Bitnami chart / ODG's local setup); set this for any other self-hosted Postgres
+    # (CloudNativePG, plain Deployment, etc.). Replaces (does not merge with) the
+    # default pair. Keep in sync with netpol.dbPodLabels of the delivery-service chart.
+    dbPodLabels: {}
     # client label rendered onto DB-consuming pods, required once the database
     # chart's network policy runs with primary.networkPolicy.allowExternal=false
     # (upstream then admits only <fullname>-client=true pods in its namespace).
