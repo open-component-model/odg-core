@@ -20,6 +20,8 @@ gateway:
   enabled: false
   enableTls: true
   fullnameOverride: open-delivery-gear
+  # optional listener hostname, e.g. *.example.com; empty means no restriction.
+  hostname: ""
 # Tiered NetworkPolicy knobs (delivery-service chart). The shipped policies
 # restrict egress to DNS, the Kubernetes API, the delivery database (5432) and
 # HTTPS (443), and ingress to same-namespace pods plus listed gateway namespaces.
@@ -66,7 +68,7 @@ netpol:
   # non-443 ports, databases on non-5432 ports
   extraEgress: []
 host: delivery-service
-# Requires Gateway API >= v1.7 or experimental CRD
+# Requires Gateway API >= v1.1 or experimental CRD
 httpRouteRetry:
   enabled: false
 limitRange:

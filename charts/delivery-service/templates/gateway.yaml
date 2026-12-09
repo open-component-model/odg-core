@@ -17,6 +17,9 @@ spec:
   listeners:
   {{- if .Values.gateway.enableTls }}
     - name: https
+      {{- if .Values.gateway.hostname }}
+      hostname: {{ .Values.gateway.hostname | quote }}
+      {{- end }}
       port: 443
       protocol: HTTPS
       tls:
@@ -24,6 +27,9 @@ spec:
           - name: "{{ $name }}-tls"
   {{- else }}
     - name: http
+      {{- if .Values.gateway.hostname }}
+      hostname: {{ .Values.gateway.hostname | quote }}
+      {{- end }}
       port: 80
       protocol: HTTP
   {{- end }}

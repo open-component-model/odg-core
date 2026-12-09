@@ -21,7 +21,7 @@ metadata:
   namespace: {{ .Release.Namespace }}
 spec:
   parentRefs:
-    - name: {{ default "open-delivery-gear" .Values.gatewayName }}
+    - name: {{ .Values.gatewayName | default .Values.gateway.fullnameOverride | default "open-delivery-gear" }}
   hostnames:
     - {{ .Values.host }}
   rules:
