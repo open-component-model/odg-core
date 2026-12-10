@@ -15,9 +15,9 @@ import migrations
 
 logger = logging.getLogger(__name__)
 
-# deliverydb's session factories cache engines by (pool_size, max_overflow, pool_timeout)
-# only, NOT by URL — per-test databases need distinct pool sizes or tests share an engine
-# pointing at the first test's (by-then-dropped) database
+# deliverydb caches one engine per (pool_size, max_overflow, pool_timeout) and replaces (and
+# disposes) it when the url changes. A distinct pool size per test gives each test its own
+# engine, so no test disposes an engine another test may still use.
 _pool_size_counter = itertools.count(start=100)
 
 POSTGRES_IMAGE = os.environ.get('ODG_TEST_POSTGRES_IMAGE', 'postgres:16')
