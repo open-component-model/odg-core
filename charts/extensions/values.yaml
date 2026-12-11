@@ -101,6 +101,7 @@ backlog-controller:
           - clamav
           - codeql
           - crypto
+          - findingsreport
           - issuereplicator
           - osid
           - responsibles
