@@ -5,7 +5,6 @@ import re
 import time
 
 import kubernetes.client as kc
-import kubernetes.client.models.v1_deployment
 import kubernetes.client.rest
 import kubernetes.config
 import kubernetes.dynamic
@@ -135,7 +134,7 @@ def scale_replicas(
     )
 
     try:
-        deployment = kubernetes_api.apps_kubernetes_api.read_namespaced_deployment(
+        scale = kubernetes_api.apps_kubernetes_api.read_namespaced_deployment_scale(
             namespace=namespace,
             name=name,
         )
@@ -144,15 +143,15 @@ def scale_replicas(
         logger.error(e)
         return
 
-    deployment: kubernetes.client.models.v1_deployment.V1Deployment
+    scale: kc.V1Scale
 
-    current_replicas = deployment.spec.replicas
+    current_replicas = scale.spec.replicas
 
     if current_replicas == desired_replicas:
         # nothing to do here
         return
 
-    deployment.spec.replicas = desired_replicas
+    scale.spec.replicas = desired_replicas
 
     logger.info(
         f'attempting to scale replica set {name} in {namespace=} '
@@ -162,10 +161,12 @@ def scale_replicas(
     try:
         # use "replace" instead of "patch" here to allow running in a conflict
         # -> "patch" silently ignores conflicts and overrides the resource anyways
-        kubernetes_api.apps_kubernetes_api.replace_namespaced_deployment(
+        # use the scale subresource to only touch `spec.replicas` (and not round-trip the
+        # whole deployment)
+        kubernetes_api.apps_kubernetes_api.replace_namespaced_deployment_scale(
             namespace=namespace,
             name=name,
-            body=deployment,
+            body=scale,
         )
     except kubernetes.client.rest.ApiException as e:
         if e.status != http.HTTPStatus.CONFLICT or retry_count >= max_retries:
