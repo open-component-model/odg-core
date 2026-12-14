@@ -136,6 +136,21 @@ uv run python -m <extension> --disable-auth
 > **Note:** `--disable-auth` is for the API and extensions only — it does **not** make the delivery-dashboard (`odg-ui`) usable. The UI gates on a session token obtained through the login flow and offers no anonymous path, so with auth disabled it stays stuck on the login screen (and `/auth/configs` is empty, leaving nothing to log in with). To use the dashboard locally, run the delivery-service with auth enabled and a real OAuth/OIDC configuration instead.
 
 
+#### Database TLS
+
+Connections to the delivery database use `sslmode=require` by default: the connection is encrypted and fails if the server does not support TLS (no silent fallback to plaintext). Local databases without TLS (e.g. the plain PostgreSQL of a KinD cluster) must opt out by setting `sslmode: disable` in the `delivery-db` secret:
+
+```yaml
+secrets:
+  delivery-db:
+    local:
+      username: postgres
+      password: <password>
+      sslmode: disable
+```
+
+For KinD, put this into `local-setup/kind/secrets-local.yaml` of [open-delivery-gear](https://github.com/open-component-model/open-delivery-gear). The secret name (`local`) must match the one in `local-setup/kind/values.yaml`. Supported values are the PostgreSQL [`sslmode`](https://www.postgresql.org/docs/current/libpq-ssl.html#LIBPQ-SSL-SSLMODE-STATEMENTS) values (`allow`, `disable`, `prefer`, `require`, `verify-ca`, `verify-full`). `make run` is not affected: it passes `--delivery-db-url` directly, which bypasses the secret and uses the PostgreSQL default (`prefer`).
+
 ## Network Policies
 
 The `delivery-service` and `extensions` Helm charts ship a namespace-wide `default-deny`
