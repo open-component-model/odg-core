@@ -1859,6 +1859,12 @@ secrets:
       # connect to. If omitted, the PostgreSQL default is used.
       # Specify only for external PostgreSQL instance.
       database: ""
+      # @param secrets.delivery-db.<name>.sslmode optional PostgreSQL `sslmode` of the connection.
+      # One of `allow`, `disable`, `prefer`, `require`, `verify-ca`, `verify-full`.
+      # `require` encrypts the connection and fails if the server does not support TLS, but does
+      # not verify the server certificate. Set to `disable` if the database does not support TLS
+      # (e.g. the plain in-cluster PostgreSQL of a local kind cluster).
+      sslmode: require
 
   # @param secrets.github mapping of a secret-name (freely selectable) and the GitHub secret-values
   github:
