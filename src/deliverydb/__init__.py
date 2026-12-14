@@ -1,7 +1,7 @@
 import collections.abc
 import dataclasses
 
-import orjson
+import meteorjson as orjson
 import sqlalchemy
 import sqlalchemy.dialects.postgresql as sap
 import sqlalchemy.ext.asyncio as sqlasync
