@@ -8,8 +8,8 @@ import textwrap
 import typing
 
 import mashumaro.codecs
-import mashumaro.codecs.orjson
 import mashumaro.dialect
+import meteorjson as orjson
 import ocm
 import ocm.iter
 import structlog
@@ -1989,8 +1989,11 @@ _decode_payload_by_type: dict[str, typing.Callable[[dict], object]] = {
 }
 
 
-artefact_metadata_encoder = mashumaro.codecs.orjson.ORJSONEncoder(ArtefactMetadata)
 artefact_metadata_basic_encoder = mashumaro.codecs.BasicEncoder(ArtefactMetadata)
+
+
+def encode_artefact_metadata(artefact_metadata: ArtefactMetadata) -> bytes:
+    return orjson.dumps(artefact_metadata_basic_encoder.encode(artefact_metadata))
 
 
 def artefact_scan_info(

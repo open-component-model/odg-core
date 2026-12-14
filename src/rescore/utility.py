@@ -6,7 +6,7 @@ import re
 import urllib.parse
 
 import ocm.iter
-import orjson
+import meteorjson as orjson
 
 import consts
 import odg.cvss

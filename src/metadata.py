@@ -1145,7 +1145,7 @@ class ArtefactMetadataQuery(aiohttp.web.View):
                             await response.write(b',')
                         first = False
                         await response.write(
-                            odg.model.artefact_metadata_encoder.encode(artefact_metadatum),
+                            odg.model.encode_artefact_metadata(artefact_metadatum),
                         )
             await response.write(b']')
             await response.write_eof()

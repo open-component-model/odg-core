@@ -3,7 +3,7 @@ import zlib
 import aiohttp.web
 import oci.model
 import ocm
-import orjson
+import meteorjson as orjson
 
 import consts
 import lookups

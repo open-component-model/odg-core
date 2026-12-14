@@ -1,7 +1,7 @@
 import base64
 import os
 
-import orjson
+import meteorjson as orjson
 
 import util
 
