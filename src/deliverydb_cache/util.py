@@ -4,7 +4,7 @@ import datetime
 import enum
 import json
 
-import orjson
+import meteorjson as orjson
 import structlog
 import yaml
 

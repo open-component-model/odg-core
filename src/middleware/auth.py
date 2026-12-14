@@ -22,7 +22,7 @@ import dacite
 import jsonschema
 import jsonschema.exceptions
 import jwt
-import orjson
+import meteorjson as orjson
 import sqlalchemy.ext.asyncio as sqlasync
 import sqlalchemy.orm
 import structlog
