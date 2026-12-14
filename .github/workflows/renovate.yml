@@ -66,7 +66,7 @@ jobs:
           EOF
           chmod +x renovate-config-validator.sh
       - name: Validate Renovate config
-        uses: renovatebot/github-action@6ade2f452bcca36cb9f578a9ca21cb1f16894fa5 # v48.0.1
+        uses: renovatebot/github-action@0f8f1d776438c9c3eac685549bef128e74fc332d # v48.0.2
         env:
           RENOVATE_CONFIG_FILE: .github/renovate.json5
         with:
@@ -123,7 +123,7 @@ jobs:
         if: ${{ github.event_name == 'pull_request' || inputs.dryRun }}
         run: echo "RENOVATE_DRY_RUN=extract" >> "$GITHUB_ENV"
       - name: Run
-        uses: renovatebot/github-action@6ade2f452bcca36cb9f578a9ca21cb1f16894fa5 # v48.0.1
+        uses: renovatebot/github-action@0f8f1d776438c9c3eac685549bef128e74fc332d # v48.0.2
         with:
           env-regex: |
             ^(?:RENOVATE_\w+|LOG_LEVEL|GITHUB_COM_TOKEN|NODE_OPTIONS|(?:HTTPS?|NO)_PROXY|(?:https?|no)_proxy)$
