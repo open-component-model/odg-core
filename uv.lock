@@ -13,7 +13,6 @@ exclude-newer-span = "P6D"
 
 [options.exclude-newer-package]
 bdba-client = false
-meteorjson = false
 odg-client = false
 
 [[package]]
