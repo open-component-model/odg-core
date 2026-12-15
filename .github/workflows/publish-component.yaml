@@ -92,6 +92,8 @@ jobs:
           VERSION: ${{ inputs.version }}
           CONSTRUCTOR: ${{ github.workspace }}/.ocm/component-constructor.yaml
         run: |
+          CREATION_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          export CREATION_TIME
           ocm add componentversion \
             --config "$HOME/.ocmconfig" \
             --repository "ctf::transport-archive" \
