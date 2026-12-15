@@ -301,8 +301,7 @@ spec:
     - to:
         - podSelector:
             matchLabels:
-              app.kubernetes.io/name: postgresql
-              app.kubernetes.io/component: primary
+              {{- toYaml ($np.dbPodLabels | default (dict "app.kubernetes.io/name" "postgresql" "app.kubernetes.io/component" "primary")) | nindent 14 }}
         {{- range $cidr := ($np.postgresCidrs | default (list)) }}
         - ipBlock:
             cidr: {{ $cidr | quote }}

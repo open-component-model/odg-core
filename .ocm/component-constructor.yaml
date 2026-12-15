@@ -52,28 +52,3 @@ resources:
     access:
       type: OCIImage/v1
       imageReference: "${EXTENSIONS_CHART_REF}"
-  - name: postgresql
-    type: ociImage
-    version: 16.8.0
-    relation: external
-    access:
-      type: OCIImage/v1
-      imageReference: europe-docker.pkg.dev/gardener-project/releases/ocm-gear/postgres:16.8.0@sha256:3b057e1c2c6dfee60a30950096f3fab33be141dbb0fdd7af3d477083de94166c
-    labels:
-      - name: security.ocm.software/risk-profile
-        value:
-          authentication_enforced: true
-          availability_requirement: high
-          confidentiality_requirement: high
-          integrity_requirement: high
-          network_exposure: protected
-          user_interaction: operator
-  - name: postgresql
-    type: helmChart
-    version: 16.6.1
-    extraIdentity:
-      type: helmChart
-    relation: external
-    access:
-      type: OCIImage/v1
-      imageReference: europe-docker.pkg.dev/gardener-project/releases/charts/ocm-gear/postgresql:16.6.1
