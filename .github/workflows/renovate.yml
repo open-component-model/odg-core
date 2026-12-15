@@ -33,9 +33,9 @@ on:
         default: false
 
 # Write-enabled runs (schedule, push, dispatch) queue in one group: two of them
-# would push the same branches and the loser fails its --force-with-lease. Each
-# dry-run — every pull request, and a dispatch that asks for one — gets its own
-# group, it writes nothing and must not queue behind or cancel a real run.
+# would push the same branches and the loser fails its --force-with-lease. Pull
+# requests (validate only) and dry-run dispatches get their own group, they write
+# nothing and must not queue behind or cancel a real run.
 concurrency:
   group: deps-${{ (github.event_name == 'pull_request' || inputs.dryRun) && format('dry-{0}', github.ref) || 'write' }}
   cancel-in-progress: false
@@ -75,6 +75,9 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
 
   renovate:
+    # Pull requests only validate the config. Keeping them out of the `renovate`
+    # environment lets it allow `master` only, so a PR cannot read the app key.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     needs:
       - validate
@@ -101,7 +104,7 @@ jobs:
           sudo mkdir -p "$CACHE_DIR"
           sudo chown -R 12021:0 /tmp/renovate/
       - name: Generate GitHub App token
-        if: ${{ github.event_name != 'pull_request' && !inputs.dryRun }}
+        if: ${{ !inputs.dryRun }}
         id: generate_token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
@@ -120,7 +123,7 @@ jobs:
           permission-checks: write
           permission-statuses: write
       - name: Ensure dry-run without write-capable token
-        if: ${{ github.event_name == 'pull_request' || inputs.dryRun }}
+        if: ${{ inputs.dryRun }}
         run: echo "RENOVATE_DRY_RUN=extract" >> "$GITHUB_ENV"
       - name: Run
         uses: renovatebot/github-action@0f8f1d776438c9c3eac685549bef128e74fc332d # v48.0.2
@@ -138,7 +141,7 @@ jobs:
           RENOVATE_FORCE: ${{ inputs.ignoreSchedule && '{"schedule":null}' || '' }}
           LOG_LEVEL: ${{ inputs.logLevel || 'info' }}
       - name: Save renovate cache
-        if: ${{ github.event_name != 'pull_request' && !inputs.dryRun && inputs.repoCache != 'disabled' }}
+        if: ${{ !inputs.dryRun && inputs.repoCache != 'disabled' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CACHE_DIR }}
