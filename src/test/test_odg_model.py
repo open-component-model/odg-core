@@ -780,11 +780,11 @@ class TestEncoder:
         assert wire['meta']['creation_date'] == '2025-01-01T00:00:00+00:00'
         assert wire['discovery_date'] == '2025-01-15'
 
-    def test_orjson_encoder_wire_format(self):
-        # ORJSONEncoder is used by ArtefactMetadataQuery (streaming write path, returns bytes).
+    def test_encode_artefact_metadata_wire_format(self):
+        # encode_artefact_metadata is used by ArtefactMetadataQuery (streaming write path).
         import json
 
-        wire = json.loads(odg.model.artefact_metadata_encoder.encode(self._AM))
+        wire = json.loads(odg.model.encode_artefact_metadata(self._AM))
         assert wire['meta']['type'] == 'finding/vulnerability'
         assert wire['meta']['datasource'] == 'bdba'
         assert wire['artefact']['artefact_kind'] == 'resource'

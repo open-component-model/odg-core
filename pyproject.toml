@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools==84.2.1", "semver==3.2.0"]
+requires = ["setuptools==84.2.1", "semver==3.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -13,7 +13,7 @@ dependencies = [
     "aiohttp==3.14.5",
     "aiohttp-swagger3==0.10.0",
     "awesomeversion==25.8.0",
-    "boto3==1.44.18",
+    "boto3==1.44.20",
     "brotli==1.2.1",
     "cachetools==8.0.5",
     "cyclonedx-python-lib==11.14.0",
@@ -28,19 +28,19 @@ dependencies = [
     "kubernetes==37.0.3",
     "mako==1.4.3",
     "prometheus_client==0.26.0",
-    "psycopg[binary]==3.3.9",
+    "psycopg[binary]==3.3.10",
     "pyjwt==2.15.1",
     "requests==2.34.2",
     "sqlalchemy==2.0.46",
     "starlette==1.10.0",
     "urllib3==2.8.0",
-    "uvicorn==0.55.0",
+    "uvicorn==0.56.0",
     "watchdog==7.1.1",
     "python-dateutil==2.9.0.post0",
     "scipy==1.18.1",
     "numpy==2.5.5",
     "alembic==1.20.1",
-    "orjson==3.13.0",
+    "meteorjson==3.13.0",
     "structlog==26.1.0",
     "opentelemetry-sdk==1.45.3",
     "opentelemetry-exporter-otlp-proto-grpc==1.45.3",
@@ -60,7 +60,7 @@ dev = [
     "testcontainers[postgres]==4.15.0",
     "ruff==0.17.6",
     "bandit==1.9.4",
-    "semver==3.2.0",
+    "semver==3.2.1",
     "setuptools==84.2.1",
 ]
 

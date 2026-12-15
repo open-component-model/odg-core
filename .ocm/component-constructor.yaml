@@ -1,5 +1,6 @@
 name: ocm.software/open-delivery-gear/core
 version: "${VERSION}"
+creationTime: "${CREATION_TIME}"
 provider:
   name: ocm.software
 labels:
