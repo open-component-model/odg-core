@@ -64,6 +64,20 @@ dev = [
     "setuptools==84.2.1",
 ]
 
+[tool.uv]
+# Cooldown: ignore package versions uploaded less than 6 days ago, also for transitive
+# dependencies. One day shorter than Renovate's `minimumReleaseAge` (7 days), so a version
+# Renovate proposes is never filtered out by uv due to timing (e.g. wheel uploaded later).
+#
+# CVE fix younger than 6 days (`uv lock` fails: "<package>==X was published after the exclude newer time"):
+#   1. add `<package> = false` to `exclude-newer-package` below, with the CVE as comment
+#   2. run `uv lock --upgrade-package <package>` and push to the Renovate PR (or open own PR)
+#   3. if uv now fails for a dependency of <package>, exempt that one too
+#   4. remove the entry again after 6 days, else <package> skips the cooldown forever
+exclude-newer = "6 days"
+# Own packages, released from this repository: no cooldown.
+exclude-newer-package = { bdba-client = false, odg-client = false }
+
 [tool.bandit]
 exclude_dirs = ['test', '.venv']
 skips = [
