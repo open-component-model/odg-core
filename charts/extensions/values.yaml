@@ -110,7 +110,7 @@ bdba:
     rules:
       - apiGroups: [delivery-gear.gardener.cloud]
         resources: [backlogitems]
-        verbs: [list, update, delete] # list+claim (update=replace); delete after processing
+        verbs: [get, list, update, delete] # list+claim (update=replace); delete after processing, get after conflict
 cache-manager:
   cronjob:
     resources:
@@ -136,7 +136,7 @@ clamav:
     rules: # scan extension (clamav); freshclam mounts no token
       - apiGroups: [delivery-gear.gardener.cloud]
         resources: [backlogitems]
-        verbs: [list, update, delete]
+        verbs: [get, list, update, delete]
   freshclam:
     resources:
       requests:
@@ -158,7 +158,7 @@ codeql:
     rules:
       - apiGroups: [delivery-gear.gardener.cloud]
         resources: [backlogitems]
-        verbs: [list, update, delete]
+        verbs: [get, list, update, delete]
 crypto:
   deployment:
     annotations: []
@@ -173,7 +173,7 @@ crypto:
     rules:
       - apiGroups: [delivery-gear.gardener.cloud]
         resources: [backlogitems]
-        verbs: [list, update, delete]
+        verbs: [get, list, update, delete]
 delivery-db-backup:
   cronjob:
     resources:
@@ -208,7 +208,7 @@ issue-replicator:
     rules:
       - apiGroups: [delivery-gear.gardener.cloud]
         resources: [backlogitems]
-        verbs: [list, update, delete]
+        verbs: [get, list, update, delete]
 osid:
   deployment:
     annotations: []
@@ -223,7 +223,7 @@ osid:
     rules:
       - apiGroups: [delivery-gear.gardener.cloud]
         resources: [backlogitems]
-        verbs: [list, update, delete]
+        verbs: [get, list, update, delete]
 responsibles:
   deployment:
     annotations: []
@@ -238,7 +238,7 @@ responsibles:
     rules:
       - apiGroups: [delivery-gear.gardener.cloud]
         resources: [backlogitems]
-        verbs: [list, update, delete]
+        verbs: [get, list, update, delete]
 sast:
   deployment:
     annotations: []
@@ -253,7 +253,7 @@ sast:
     rules:
       - apiGroups: [delivery-gear.gardener.cloud]
         resources: [backlogitems]
-        verbs: [list, update, delete]
+        verbs: [get, list, update, delete]
 sbom-generator:
   deployment:
     annotations: []
@@ -268,7 +268,7 @@ sbom-generator:
     rules:
       - apiGroups: [delivery-gear.gardener.cloud]
         resources: [backlogitems]
-        verbs: [list, update, delete]
+        verbs: [get, list, update, delete]
 sla-violation-profiler:
   cronjob:
     resources:
@@ -305,7 +305,7 @@ trivy:
     rules:
       - apiGroups: [delivery-gear.gardener.cloud]
         resources: [backlogitems]
-        verbs: [list, update, delete]
+        verbs: [get, list, update, delete]
   cache:
     enabled: false
     storageClass: "" # if empty default SC is used

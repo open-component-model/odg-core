@@ -28,7 +28,10 @@ def find_cfg(
     if secret_name:
         return secret_factory.aws(secret_name)
 
-    aws_cfgs: list[AWS] = secret_factory.aws()
+    try:
+        aws_cfgs: list[AWS] = secret_factory.aws()
+    except secret_mgmt.SecretTypeNotFound:
+        return None
 
     if len(aws_cfgs) == 0:
         return None
