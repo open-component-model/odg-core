@@ -39,7 +39,6 @@
       datasourceTemplate: 'github-releases',
       depNameTemplate: 'cbomkit/cbomkit-theia',
       versioningTemplate: 'semver-coerced',
-      extractVersionTemplate: '^v?(?<version>.*)$',
     },
     {
       // Track the Renovate version used in the workflow
@@ -48,7 +47,6 @@
       matchStrings: ["renovate-version:\\s*'?(?<currentValue>[^'@\\s]+)(?:@(?<currentDigest>sha256:[a-f0-9]+))?'?"],
       depNameTemplate: 'ghcr.io/renovatebot/renovate',
       datasourceTemplate: 'docker',
-      extractVersionTemplate: '^(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)',
     },
   ],
   packageRules: [
