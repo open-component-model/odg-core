@@ -266,6 +266,13 @@ def set_backlog_item_status(
             f'{retry_interval} sec...',
         )
         time.sleep(retry_interval)
+        backlog_crd = kubernetes_api.custom_kubernetes_api.get_namespaced_custom_object(
+            group=k8s.model.BacklogItemCrd.DOMAIN,
+            version=k8s.model.BacklogItemCrd.VERSION,
+            plural=k8s.model.BacklogItemCrd.PLURAL_NAME,
+            namespace=namespace,
+            name=name,
+        )
         return set_backlog_item_status(
             namespace=namespace,
             kubernetes_api=kubernetes_api,
