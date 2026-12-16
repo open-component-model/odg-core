@@ -1,13 +1,13 @@
 # ── Stage 1: build cbomkit-theia ─────────────────────────────────────────────
 FROM golang:1.27.4-alpine3.24@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS cbomkit-theia-builder
-# renovate: datasource=github-releases depName=cbomkit/cbomkit-theia versioningTemplate=semver-coerced extractVersionTemplate=^v?(?<version>.*)$
-ARG CBOMKIT_THEIA_VERSION=1.1.2
-ARG CBOMKIT_THEIA_COMMIT=dcd95ac86d1cbe6e867ff3ee059b9ef77bac6a59
+# renovate: datasource=github-releases depName=cbomkit/cbomkit-theia versioningTemplate=semver-coerced
+ARG CBOMKIT_THEIA_VERSION=v1.2.0
+ARG CBOMKIT_THEIA_COMMIT=bf314b9f4f9c7fe67132da33a80f86fd8be7593a
 # Cache mounts: local BuildKit only — harmless no-op where unsupported (e.g. kaniko in CI)
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     apk add --no-cache git \
- && git clone --depth 1 --branch release/${CBOMKIT_THEIA_VERSION} https://github.com/cbomkit/cbomkit-theia.git /cbomkit-theia \
+ && git clone --depth 1 --branch ${CBOMKIT_THEIA_VERSION} https://github.com/cbomkit/cbomkit-theia.git /cbomkit-theia \
  && cd /cbomkit-theia \
  && git rev-parse HEAD | grep -qx ${CBOMKIT_THEIA_COMMIT} \
  && go mod download -x && go build -v
