@@ -76,7 +76,7 @@ dev = [
 #   4. remove the entry again after 6 days, else <package> skips the cooldown forever
 exclude-newer = "6 days"
 # Own packages, released from this repository: no cooldown.
-exclude-newer-package = { bdba-client = false, odg-client = false }  # TODO remove meteorjson before merge (example)
+exclude-newer-package = { bdba-client = false, odg-client = false }
 
 [tool.bandit]
 exclude_dirs = ['test', '.venv']
