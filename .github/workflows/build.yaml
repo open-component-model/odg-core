@@ -45,10 +45,10 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Build wheel
         id: build
+        env:
+          ODG_CORE_LIBS_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-
-          export ODG_CORE_LIBS_VERSION="${{ inputs.version }}"
 
           uv run python3 setup.py bdist_wheel --dist-dir dist
       - name: Upload artifact
@@ -186,11 +186,13 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Create and push image index
         id: manifest
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
 
           OWNER="${OWNER,,}"
-          IMAGE_REF="$REGISTRY/$OWNER/odg/images/core:${{ inputs.version }}"
+          IMAGE_REF="$REGISTRY/$OWNER/odg/images/core:${VERSION}"
 
           docker buildx imagetools create \
             --tag "${IMAGE_REF}" \

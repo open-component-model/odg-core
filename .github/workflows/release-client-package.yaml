@@ -41,19 +41,22 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Determine version
         id: version
+        env:
+          CLIENT: ${{ inputs.client }}
+          VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
 
-          if [[ -n "${{ inputs.version }}" ]]; then
-            uv version --project "packages/${{ inputs.client }}-client" --frozen "${{ inputs.version }}"
+          if [[ -n "${VERSION}" ]]; then
+            uv version --project "packages/${CLIENT}-client" --frozen "${VERSION}"
           else
             uv venv --no-project -q /tmp/pypi-resolve
             latest=$(uv pip install --no-deps --dry-run \
               --python /tmp/pypi-resolve/bin/python \
-              "${{ inputs.client }}-client" \
+              "${CLIENT}-client" \
               2>&1 | grep '^\s*+' | sed 's/.*==\(.*\)/\1/')
-            uv version --project "packages/${{ inputs.client }}-client" --frozen "${latest}"
-            uv version --project "packages/${{ inputs.client }}-client" --frozen --bump minor
+            uv version --project "packages/${CLIENT}-client" --frozen "${latest}"
+            uv version --project "packages/${CLIENT}-client" --frozen --bump minor
           fi
       - name: Create distribution packages
         shell: bash
