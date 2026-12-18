@@ -636,7 +636,12 @@ async def test_github_login_via_code_and_client_id(signing_cfg):
         unittest.mock.patch.object(
             middleware.auth,
             'find_role_bindings',
-            return_value={'reader'},
+            return_value=[
+                dm.RoleBinding(
+                    name='reader',
+                    origin=dm.GitHubRoleBindingOrigin(hostname='github.example.com'),
+                ),
+            ],
         ),
         unittest.mock.patch.object(
             middleware.auth,
@@ -670,6 +675,11 @@ async def test_github_login_via_access_token_and_api_url(signing_cfg):
             middleware.auth,
             'find_github_identifier',
             new=unittest.mock.AsyncMock(),
+        ),
+        unittest.mock.patch.object(
+            middleware.auth,
+            'find_role_bindings',
+            return_value=[],
         ),
         unittest.mock.patch.object(
             middleware.auth,
@@ -1182,3 +1192,149 @@ async def test_oauth_login_via_code_and_client_id(signing_cfg):
         response = await view.post()
 
     assert response.status == 200
+
+
+# ---------------------------------------------------------------------------
+# Role binding re-evaluation on re-login
+# ---------------------------------------------------------------------------
+
+
+def _make_login_view_with_user(
+    body: bytes,
+    dm_user: dm.User,
+    user_idp: dm.UserIdentifiers,
+) -> tuple[middleware.auth.OAuthLogin, unittest.mock.AsyncMock]:
+    db_session = _make_db_session(user=dm_user, user_idp=user_idp)
+
+    app = unittest.mock.MagicMock()
+    app.__getitem__ = lambda self, key: ISSUER
+
+    request = unittest.mock.MagicMock()
+    request.app = app
+    request.content_type = 'application/json'
+    request.content_length = len(body)
+
+    async def iter_body(chunks=None):
+        for chunk in chunks or [body]:
+            yield chunk
+
+    request.content = unittest.mock.MagicMock()
+    request.content.iter_any = iter_body
+    request.rel_url = yarl.URL.build(query={})
+    request.headers = {}
+    request.__getitem__ = lambda self, key: db_session
+
+    return middleware.auth.OAuthLogin(request), db_session
+
+
+@pytest.mark.asyncio
+async def test_relogin_updates_role_bindings_github():
+    user = _make_user()
+    user.role_bindings = [
+        {
+            'name': 'stale-role',
+            'origin': {'type': 'github', 'hostname': 'github.example.com'},
+        },
+    ]
+
+    view, _ = _make_login_view_with_user(
+        body=b'{"code": "code", "client_id": "id"}',
+        dm_user=user,
+        user_idp=_make_user_idp(),
+    )
+
+    oauth_cfg_mock = unittest.mock.MagicMock()
+    oauth_cfg_mock.type = secret_mgmt.oauth_cfg.OAuthCfgTypes.GITHUB
+
+    with (
+        unittest.mock.patch('ctx_util.secret_factory'),
+        unittest.mock.patch.object(
+            middleware.auth,
+            'find_oauth_cfg',
+            return_value=oauth_cfg_mock,
+        ),
+        unittest.mock.patch.object(
+            middleware.auth,
+            'find_github_identifier',
+            new=unittest.mock.AsyncMock(),
+        ),
+        unittest.mock.patch.object(
+            middleware.auth,
+            'find_role_bindings',
+            return_value=[
+                dm.RoleBinding(
+                    name='new-role',
+                    origin=dm.GitHubRoleBindingOrigin(hostname='github.example.com'),
+                ),
+            ],
+        ),
+        unittest.mock.patch.object(
+            middleware.auth,
+            'set_session_and_refresh_token',
+            new=unittest.mock.AsyncMock(return_value=aiohttp.web.json_response()),
+        ),
+    ):
+        response = await view.post()
+
+    assert response.status == 200
+    assert any(rb['name'] == 'new-role' for rb in user.role_bindings)
+    assert not any(rb['name'] == 'stale-role' for rb in user.role_bindings)
+
+
+@pytest.mark.asyncio
+async def test_relogin_preserves_manual_role_bindings():
+    user = _make_user()
+    user.role_bindings = [
+        {
+            'name': 'github-role',
+            'origin': {'type': 'github', 'hostname': 'github.example.com'},
+        },
+        {
+            'name': 'manual-role',
+            'origin': {'type': 'manual'},
+        },
+    ]
+
+    view, _ = _make_login_view_with_user(
+        body=b'{"code": "code", "client_id": "id"}',
+        dm_user=user,
+        user_idp=_make_user_idp(),
+    )
+
+    oauth_cfg_mock = unittest.mock.MagicMock()
+    oauth_cfg_mock.type = secret_mgmt.oauth_cfg.OAuthCfgTypes.GITHUB
+
+    with (
+        unittest.mock.patch('ctx_util.secret_factory'),
+        unittest.mock.patch.object(
+            middleware.auth,
+            'find_oauth_cfg',
+            return_value=oauth_cfg_mock,
+        ),
+        unittest.mock.patch.object(
+            middleware.auth,
+            'find_github_identifier',
+            new=unittest.mock.AsyncMock(),
+        ),
+        unittest.mock.patch.object(
+            middleware.auth,
+            'find_role_bindings',
+            return_value=[
+                dm.RoleBinding(
+                    name='new-github-role',
+                    origin=dm.GitHubRoleBindingOrigin(hostname='github.example.com'),
+                ),
+            ],
+        ),
+        unittest.mock.patch.object(
+            middleware.auth,
+            'set_session_and_refresh_token',
+            new=unittest.mock.AsyncMock(return_value=aiohttp.web.json_response()),
+        ),
+    ):
+        response = await view.post()
+
+    assert response.status == 200
+    assert any(rb['name'] == 'new-github-role' for rb in user.role_bindings)
+    assert not any(rb['name'] == 'github-role' for rb in user.role_bindings)
+    assert any(rb['name'] == 'manual-role' for rb in user.role_bindings)
