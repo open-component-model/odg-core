@@ -247,6 +247,11 @@ async def test_auth_login_success(auth_client, monkeypatch):
     )
     monkeypatch.setattr(
         middleware.auth,
+        'find_role_bindings',
+        lambda **kwargs: [],
+    )
+    monkeypatch.setattr(
+        middleware.auth,
         'set_session_and_refresh_token',
         unittest.mock.AsyncMock(return_value=aiohttp.web.Response(text='ok')),
     )

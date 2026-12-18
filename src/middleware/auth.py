@@ -970,6 +970,18 @@ class OAuthLogin(aiohttp.web.View):
         issuer = self.request.app[consts.APP_BASE_URL]
         db_session: sqlasync.session.AsyncSession = self.request[consts.REQUEST_DB_SESSION]
 
+        if self.request.headers.get('Authorization', '').startswith('Bearer '):
+            return await self._do_authenticate(
+                issuer=issuer,
+                db_session=db_session,
+                code=None,
+                client_id=None,
+                access_token=None,
+                api_url=None,
+                redirect_uri=None,
+                use_refresh_token=False,
+            )
+
         if self.request.content_type != 'application/json':
             raise aiohttp.web.HTTPUnsupportedMediaType(
                 text='POST /auth requires an "application/json" body',
@@ -1156,15 +1168,41 @@ class OAuthLogin(aiohttp.web.View):
             },
         )
 
+        role_bindings = util.dict_serialisation(
+            set(
+                find_role_bindings(
+                    cfg=oidc_cfg
+                    if idp_type is secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC
+                    else oauth_cfg,
+                    user_identifier=user_identifier,
+                ),
+            ),
+        )
+
         if user_idp:
             user_id = user_idp.user_id
 
-            if idp_type is secret_mgmt.oauth_cfg.OAuthCfgTypes.OAUTH:
-                old_identifier = user_idp.identifier
-                try:
+            try:
+                user = await db_session.get(dm.User, user_id)
+
+                # Preserve bindings from other IdP types (e.g. MANUAL, cross-IdP); only replace
+                # bindings owned by the current IdP.
+                origin_type = dm.RoleBindingOriginType(idp_type)
+                preserved_bindings = [
+                    rb
+                    for rb in (user.role_bindings or [])
+                    if rb.get('origin', {}).get('type') != origin_type
+                ]
+                user.role_bindings = preserved_bindings + role_bindings
+
+                if idp_type is secret_mgmt.oauth_cfg.OAuthCfgTypes.OAUTH:
+                    old_identifier = user_idp.identifier
                     # update non-identifying properties, e.g. assigned groups
                     user_idp.identifier = util.dict_serialisation(user_identifier)
-                    await db_session.commit()
+
+                await db_session.commit()
+
+                if idp_type is secret_mgmt.oauth_cfg.OAuthCfgTypes.OAUTH:
                     odg.audit.emit(
                         action='user_identity_updated',
                         msg='user identity metadata updated',
@@ -1177,27 +1215,20 @@ class OAuthLogin(aiohttp.web.View):
                             ),
                         },
                     )
-                except Exception:
-                    await db_session.rollback()
-                    logger.warning('failed to update user identifier metadata', exc_info=True)
+
+            except Exception:
+                await db_session.rollback()
+                logger.warning('failed to update user on re-login', exc_info=True)
+                raise aiohttp.web.HTTPInternalServerError(text='failed to update user on re-login')
 
         else:
             user_id = str(uuid.uuid4())
-
-            role_bindings = set(
-                find_role_bindings(
-                    cfg=oidc_cfg
-                    if idp_type is secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC
-                    else oauth_cfg,
-                    user_identifier=user_identifier,
-                ),
-            )
 
             try:
                 db_session.add(
                     dm.User(
                         id=user_id,
-                        role_bindings=util.dict_serialisation(role_bindings),
+                        role_bindings=role_bindings,
                         refresh_tokens=[],
                     ),
                 )
