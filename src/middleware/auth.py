@@ -970,6 +970,18 @@ class OAuthLogin(aiohttp.web.View):
         issuer = self.request.app[consts.APP_BASE_URL]
         db_session: sqlasync.session.AsyncSession = self.request[consts.REQUEST_DB_SESSION]
 
+        if self.request.headers.get('Authorization', '').startswith('Bearer '):
+            return await self._do_authenticate(
+                issuer=issuer,
+                db_session=db_session,
+                code=None,
+                client_id=None,
+                access_token=None,
+                api_url=None,
+                redirect_uri=None,
+                use_refresh_token=False,
+            )
+
         if self.request.content_type != 'application/json':
             raise aiohttp.web.HTTPUnsupportedMediaType(
                 text='POST /auth requires an "application/json" body',

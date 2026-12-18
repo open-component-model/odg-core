@@ -722,6 +722,42 @@ async def test_oidc_login_via_authorization_header():
 
 
 @pytest.mark.asyncio
+async def test_oidc_login_via_authorization_header_no_body():
+    view = _make_login_view(
+        body=b'',
+        content_type='',
+        headers={'Authorization': 'Bearer oidc-token'},
+        user=_make_user_idp(),
+    )
+
+    with (
+        unittest.mock.patch('ctx_util.secret_factory'),
+        unittest.mock.patch.object(
+            middleware.auth,
+            'find_oidc_cfg',
+        ),
+        unittest.mock.patch.object(
+            middleware.auth,
+            'verify_oidc_token',
+            new=unittest.mock.AsyncMock(),
+        ),
+        unittest.mock.patch.object(
+            middleware.auth,
+            'find_role_bindings',
+            return_value=[],
+        ),
+        unittest.mock.patch.object(
+            middleware.auth,
+            'set_session_and_refresh_token',
+            new=unittest.mock.AsyncMock(return_value=aiohttp.web.json_response()),
+        ),
+    ):
+        response = await view.post()
+
+    assert response.status == 200
+
+
+@pytest.mark.asyncio
 async def test_oidc_login_via_access_token_in_body():
     view = _make_login_view(
         body=b'{"access_token": "oidc-token"}',
