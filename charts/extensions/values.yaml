@@ -94,7 +94,19 @@ backlog-controller:
         resources: [pods]
         verbs: [list] # find dead claimants
       - apiGroups: [apps]
-        resources: [deployments]
+        resources: [deployments/scale]
+        resourceNames: # must match the deployment names built by `k8s.util.generate_kubernetes_name`
+          - bdba
+          - blackduck
+          - clamav
+          - codeql
+          - crypto
+          - issuereplicator
+          - osid
+          - responsibles
+          - sast
+          - sbomgenerator
+          - trivy
         verbs: [get, update] # read + scale replicas (replace)
 bdba:
   deployment:
