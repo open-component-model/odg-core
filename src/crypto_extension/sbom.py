@@ -22,16 +22,16 @@ def sanitize_sbom_licenses(
     for component in sbom.get('components', []):
         for license_choice in component.get('licenses', []):
             # choices which are SPDX expressions do not have a `license`
-            license_ = license_choice.get('license', {})
+            license_info = license_choice.get('license', {})
 
-            if not (license_id := license_.get('id')):
+            if not (license_id := license_info.get('id')):
                 continue
 
             if license_id in crypto_extension.cyclonedx_spdx.CYCLONEDX_1_6_SPDX_LICENSE_IDS:
                 continue
 
-            del license_['id']
-            license_.setdefault('name', license_id)
+            del license_info['id']
+            license_info.setdefault('name', license_id)
             moved_license_ids.add(license_id)
 
     if moved_license_ids:
