@@ -69,7 +69,13 @@ class BDBAApiRoutes:
         if group_id is not None:
             url = bu.urljoin(url, str(group_id))
 
-        search_query = ' '.join(['meta:' + str(k) + '=' + str(v) for k, v in custom_attribs.items()])
+        # BDBA's query parser (Whoosh-based) treats bare words that are real index field names
+        # (e.g. "source") as field operators, consuming the next token and producing a 403.
+        # There is no escaping mechanism: quoting, backslash, and colon-syntax either still
+        # trigger 403 or return 0 results. Only values containing '/' or '.' are unambiguous
+        # to the parser; plain words are dropped here and handled by the client-side full_match.
+        safe_attribs = {k: v for k, v in custom_attribs.items() if '/' in str(v) or '.' in str(v)}
+        search_query = ' '.join(['meta:' + str(k) + '=' + str(v) for k, v in safe_attribs.items()])
         if search_query:
             url += '?' + urllib.parse.urlencode({'q': search_query})
 
@@ -375,11 +381,12 @@ class BDBAApi:
         def full_match(analysis_result_attribs):
             if not custom_attribs:
                 return True
-            for attrib in custom_attribs:
-                # attrib is guaranteed to be a key in analysis_result_attribs at this point
-                if analysis_result_attribs[attrib] != custom_attribs[attrib]:
-                    return False
-            return True
+            if not analysis_result_attribs:
+                return False
+            return all(
+                analysis_result_attribs.get(attrib) == custom_attribs[attrib]
+                for attrib in custom_attribs
+            )
 
         def _iter_matching_products(url: str):
             res = self._get(url=url)
