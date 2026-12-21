@@ -389,20 +389,10 @@ def main():
     if not (delivery_service_url := parsed_arguments.delivery_service_url):
         delivery_service_url = sla_cfg.delivery_service_url
 
-    # a token in the env lets local runs skip the in-cluster secret lookup
-    auth_token = os.environ.get('DELIVERY_SERVICE_AUTH_TOKEN')
-
-    if auth_token:
-        delivery_service_client = odg_client.DeliveryServiceClient.for_github(
-            routes=odg_client.DeliveryServiceRoutes(base_url=delivery_service_url),
-            token=auth_token,
-            api_url=os.environ.get('GITHUB_API_URL'),
-        )
-    else:
-        delivery_service_client = odg_client.DeliveryServiceClient.for_github(
-            routes=odg_client.DeliveryServiceRoutes(base_url=delivery_service_url),
-            token_lookup=lookups.github_auth_token_lookup,
-        )
+    delivery_service_client = odg.util.build_delivery_service_client(
+        delivery_service_url=delivery_service_url,
+        parsed_arguments=parsed_arguments,
+    )
 
     # prefer responsible handles on the github instance the report is published to
     preferred_hostname = (
