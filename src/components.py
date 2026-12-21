@@ -671,9 +671,13 @@ async def greatest_component_versions(
                     component_descriptor_lookup=component_descriptor_lookup,
                     ocm_repository_lookup=lookups.extended_ocm_repository_lookup(ocm_repo),
                 )
-                creation_date = util.get_creation_date(component_descriptor.component).strftime(
-                    '%Y-%m-%d',
-                )
+
+                try:
+                    creation_datetime = util.get_creation_date(component_descriptor.component)
+                except KeyError:
+                    continue
+
+                creation_date = creation_datetime.strftime('%Y-%m-%d')
 
                 if end_date and creation_date > end_date:
                     continue
