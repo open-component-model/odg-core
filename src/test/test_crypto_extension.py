@@ -1,9 +1,13 @@
 import copy
+import json
 
 import pytest
 
+import crypto_extension.cbom
 import crypto_extension.config
+import crypto_extension.cyclonedx_spdx
 import crypto_extension.model
+import crypto_extension.sbom
 import crypto_extension.validate
 import odg.extensions_cfg
 import odg.findings
@@ -612,3 +616,119 @@ def test_trust_store_certificate_kind(
     )
 
     assert certificate.kind is expected
+
+
+def test_cyclonedx_1_6_spdx_license_ids():
+    license_ids = crypto_extension.cyclonedx_spdx.CYCLONEDX_1_6_SPDX_LICENSE_IDS
+
+    assert {'Apache-2.0', 'GPL-2.0-only', 'GPL-2.0-or-later', 'MIT'} <= license_ids
+    # added to SPDX after CycloneDX 1.6 was released, hence rejected by its schema
+    assert not {'Artistic-dist', 'SMAIL-GPL'} & license_ids
+
+
+def test_sanitize_sbom_licenses():
+    sbom = {
+        'bomFormat': 'CycloneDX',
+        'specVersion': '1.6',
+        'components': [
+            {
+                'name': 'debianutils',
+                'licenses': [
+                    {'license': {'id': 'GPL-2.0-only'}},
+                    {'license': {'id': 'GPL-2.0-or-later'}},
+                    {'license': {'id': 'SMAIL-GPL'}},
+                    {'license': {'name': 'public-domain'}},
+                    {'expression': 'MIT AND SMAIL-GPL'},
+                ],
+            },
+            {
+                'name': 'perl-base',
+                'licenses': [{'license': {'id': 'Artistic-dist', 'url': 'https://example.com'}}],
+            },
+            {
+                # `name` already set: id must not overwrite it, but must be dropped (schema)
+                'name': 'with-name',
+                'licenses': [{'license': {'id': 'SMAIL-GPL', 'name': 'custom'}}],
+            },
+            {'name': 'no-licenses'},
+        ],
+    }
+    expected = {
+        'bomFormat': 'CycloneDX',
+        'specVersion': '1.6',
+        'components': [
+            {
+                'name': 'debianutils',
+                'licenses': [
+                    {'license': {'id': 'GPL-2.0-only'}},
+                    {'license': {'id': 'GPL-2.0-or-later'}},
+                    {'license': {'name': 'SMAIL-GPL'}},
+                    {'license': {'name': 'public-domain'}},
+                    {'expression': 'MIT AND SMAIL-GPL'},
+                ],
+            },
+            {
+                'name': 'perl-base',
+                'licenses': [{'license': {'name': 'Artistic-dist', 'url': 'https://example.com'}}],
+            },
+            {
+                'name': 'with-name',
+                'licenses': [{'license': {'name': 'custom'}}],
+            },
+            {'name': 'no-licenses'},
+        ],
+    }
+
+    crypto_extension.sbom.sanitize_sbom_licenses(sbom)
+    assert sbom == expected
+
+    # idempotent
+    crypto_extension.sbom.sanitize_sbom_licenses(sbom)
+    assert sbom == expected
+
+    # SBOM without components
+    crypto_extension.sbom.sanitize_sbom_licenses({'specVersion': '1.6'})
+
+
+def test_find_cbom_or_create_sanitizes_sbom(monkeypatch: pytest.MonkeyPatch):
+    sbom = {
+        'specVersion': '1.6',
+        'components': [{'name': 'debianutils', 'licenses': [{'license': {'id': 'SMAIL-GPL'}}]}],
+    }
+    passed_sboms: list[dict] = []
+
+    def create_cbom(dir: str | None = None, sbom_path: str | None = None, **kwargs) -> dict:
+        with open(sbom_path) as file:
+            passed_sboms.append(json.load(file))
+        return {'specVersion': '1.6'}
+
+    monkeypatch.setattr(
+        crypto_extension.cbom.syft,
+        'generate_raw_sbom_for_artefact',
+        lambda **kwargs: json.dumps(sbom),
+    )
+    monkeypatch.setattr(crypto_extension.cbom, 'create_cbom', create_cbom)
+
+    cbom = crypto_extension.cbom.find_cbom_or_create(
+        component=None,
+        resource=None,
+        mapping=odg.extensions_cfg.CryptoMapping(
+            prefix='',
+            standards=[],
+            libraries=[],
+            included_asset_types=None,
+            aws_secret_name=None,
+        ),
+        oci_client=None,
+        secret_factory=None,
+    )
+
+    assert cbom == {'specVersion': '1.6'}
+    assert passed_sboms == [
+        {
+            'specVersion': '1.6',
+            'components': [
+                {'name': 'debianutils', 'licenses': [{'license': {'name': 'SMAIL-GPL'}}]},
+            ],
+        },
+    ]
