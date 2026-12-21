@@ -7,6 +7,7 @@ import oci.client
 import ocm
 import structlog
 
+import crypto_extension.sbom
 import odg.extensions_cfg
 import secret_mgmt
 import syft
@@ -88,9 +89,13 @@ def find_cbom_or_create(
             aws_secret_name=mapping.aws_secret_name,
         )
 
+        # cbomkit-theia validates the (enriched) SBOM against the CycloneDX 1.6 schema
+        sbom = json.loads(sbom_raw)
+        crypto_extension.sbom.sanitize_sbom_licenses(sbom)
+
         sbom_path = os.path.join(tmp_dir, 'sbom')
         with open(sbom_path, 'w') as file:
-            file.write(sbom_raw)
+            json.dump(sbom, file)
 
         return create_cbom(
             dir=file_path,
