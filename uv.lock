@@ -841,7 +841,7 @@ wheels = [
 
 [[package]]
 name = "gardener-cicd-libs"
-version = "1.2887.0"
+version = "1.2891.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cachecontrol" },
@@ -881,12 +881,12 @@ dependencies = [
     { name = "yamllint" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d7/b4/cbbbfc3efc6401d43110955cbd0cc2a875821a5e58e99ba9567047bd6f2a/gardener_cicd_libs-1.2887.0-py3-none-any.whl", hash = "sha256:3ccbe74ab94ec49aceb0e601a3f6f99560b74357e49eb45cdbb288bbadde17be", size = 305859, upload-time = "2026-12-03T11:43:22.837Z" },
+    { url = "https://files.pythonhosted.org/packages/2d/22/0a59394816eaeb059d0c00e0f78b4f82d880cb228e4e9c7cbfe791b90c9e/gardener_cicd_libs-1.2891.0-py3-none-any.whl", hash = "sha256:cde6e9eee9920a53dcf9f5d0dae36dc6099f6ed2f75498fd121074de97b048d1", size = 307904, upload-time = "2026-12-15T08:50:38.44Z" },
 ]
 
 [[package]]
 name = "gardener-oci"
-version = "1.2887.0"
+version = "1.2893.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "dacite" },
@@ -895,12 +895,12 @@ dependencies = [
     { name = "www-authenticate" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/8c/8c/f4e3857fd0f79370f1f1155dd6b4d61227f9f8b4a91c7e71e51f965b458d/gardener_oci-1.2887.0-py3-none-any.whl", hash = "sha256:02c572e0c6f19dd76d259f3aa61910dde0fcfa2bf4a5ed8b92fd0f18df980c6d", size = 62689, upload-time = "2026-12-03T11:43:25.41Z" },
+    { url = "https://files.pythonhosted.org/packages/ee/64/32165ed12afb153bff9c953eeea1b66c7496a02f22be1704190b1c80178b/gardener_oci-1.2893.0-py3-none-any.whl", hash = "sha256:b6cc895587eb41c1afb888174df4878b47a3f18f098d642664e7017ad3f44c2e", size = 63000, upload-time = "2026-12-16T09:02:51.725Z" },
 ]
 
 [[package]]
 name = "gardener-ocm"
-version = "1.2887.0"
+version = "1.2893.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cachetools" },
@@ -914,7 +914,7 @@ dependencies = [
     { name = "semver" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/43/2c/1aa5974a5da80727c1a8a6c639f8b7063942eb65653dab1ddb0af1139b4e/gardener_ocm-1.2887.0-py3-none-any.whl", hash = "sha256:1053ae0748ac47fecfa8abaf1863760a0380654ba9ccc6b95098f8155c8fc594", size = 177668, upload-time = "2026-12-03T11:43:26.596Z" },
+    { url = "https://files.pythonhosted.org/packages/6c/3f/51445860be8e20f75db968fd1a515292a5be369092e3e3c4ef6b64685cab/gardener_ocm-1.2893.0-py3-none-any.whl", hash = "sha256:766a15f11fef58f170706008d6096607ebb237005ace124707605f7f90a03341", size = 178135, upload-time = "2026-12-16T09:02:53.057Z" },
 ]
 
 [[package]]
@@ -1725,7 +1725,7 @@ requires-dist = [
     { name = "cyclonedx-python-lib", specifier = "==11.14.0" },
     { name = "dacite", specifier = "==1.9.3" },
     { name = "dataclasses-json", specifier = "==0.6.7" },
-    { name = "gardener-cicd-libs", specifier = "==1.2887.0" },
+    { name = "gardener-cicd-libs", specifier = "==1.2891.0" },
     { name = "github3-py", specifier = "==4.0.1" },
     { name = "greenlet", specifier = "==3.5.6" },
     { name = "jsonpath-ng", specifier = "==1.18.0" },
@@ -2608,11 +2608,11 @@ wheels = [
 
 [[package]]
 name = "ruamel-yaml"
-version = "0.17.21"
+version = "0.19.1"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/46/a9/6ed24832095b692a8cecc323230ce2ec3480015fbfa4b79941bd41b23a3c/ruamel.yaml-0.17.21.tar.gz", hash = "sha256:8b7ce697a2f212752a35c1ac414471dc16c424c9573be4926b56ff3f5d23b7af", size = 128123, upload-time = "2022-02-12T08:54:00.063Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c7/3b/ebda527b56beb90cb7652cb1c7e4f91f48649fbcd8d2eb2fb6e77cd3329b/ruamel_yaml-0.19.1.tar.gz", hash = "sha256:53eb66cd27849eff968ebf8f0bf61f46cdac2da1d1f3576dd4ccee9b25c31993", size = 142709, upload-time = "2026-01-02T16:50:31.84Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9e/cb/938214ac358fbef7058343b3765c79a1b7ed0c366f7f992ce7ff38335652/ruamel.yaml-0.17.21-py3-none-any.whl", hash = "sha256:742b35d3d665023981bd6d16b3d24248ce5df75fdb4e2924e93a05c1f8b61ca7", size = 109478, upload-time = "2022-02-12T08:54:03.046Z" },
+    { url = "https://files.pythonhosted.org/packages/b8/0c/51f6841f1d84f404f92463fc2b1ba0da357ca1e3db6b7fbda26956c3b82a/ruamel_yaml-0.19.1-py3-none-any.whl", hash = "sha256:27592957fedf6e0b62f281e96effd28043345e0e66001f97683aa9a40c667c93", size = 118102, upload-time = "2026-01-02T16:50:29.201Z" },
 ]
 
 [[package]]
