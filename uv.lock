@@ -841,7 +841,7 @@ wheels = [
 
 [[package]]
 name = "gardener-cicd-libs"
-version = "1.2891.0"
+version = "1.2892.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cachecontrol" },
@@ -881,7 +881,7 @@ dependencies = [
     { name = "yamllint" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2d/22/0a59394816eaeb059d0c00e0f78b4f82d880cb228e4e9c7cbfe791b90c9e/gardener_cicd_libs-1.2891.0-py3-none-any.whl", hash = "sha256:cde6e9eee9920a53dcf9f5d0dae36dc6099f6ed2f75498fd121074de97b048d1", size = 307904, upload-time = "2026-12-15T08:50:38.44Z" },
+    { url = "https://files.pythonhosted.org/packages/37/1a/f5f163e76ab68561609f4b20f4bed86aa53bf71f151b1bdeefedd9d60c2e/gardener_cicd_libs-1.2892.0-py3-none-any.whl", hash = "sha256:be812f43a7530c04ccef53199201752cd3d3e2227698e4c0cddc5693454e6859", size = 307904, upload-time = "2026-12-15T12:14:44.892Z" },
 ]
 
 [[package]]
@@ -1725,7 +1725,7 @@ requires-dist = [
     { name = "cyclonedx-python-lib", specifier = "==11.14.0" },
     { name = "dacite", specifier = "==1.9.3" },
     { name = "dataclasses-json", specifier = "==0.6.7" },
-    { name = "gardener-cicd-libs", specifier = "==1.2891.0" },
+    { name = "gardener-cicd-libs", specifier = "==1.2892.0" },
     { name = "github3-py", specifier = "==4.0.1" },
     { name = "greenlet", specifier = "==3.5.6" },
     { name = "jsonpath-ng", specifier = "==1.18.0" },
