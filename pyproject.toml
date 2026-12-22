@@ -33,7 +33,7 @@ dependencies = [
     "requests==2.34.2",
     "sqlalchemy==2.0.46",
     "starlette==1.10.0",
-    "urllib3==2.8.0",
+    "urllib3==2.8.1",
     "uvicorn==0.57.0",
     "watchdog==7.1.1",
     "python-dateutil==4.0.0",
