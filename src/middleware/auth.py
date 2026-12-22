@@ -147,9 +147,9 @@ def _prepared_signing_key(
 
 async def _fetch_oauth_endpoints(
     well_known_url: str,
-) -> tuple[str, str, str, str]:
+) -> tuple[str, str, str, str, bool]:
     """
-    Returns (authorization_url, token_url, userinfo_url, issuer)
+    Returns (authorization_url, token_url, userinfo_url, issuer, pkce_s256_supported)
     """
     try:
         async with aiohttp.ClientSession() as session:
@@ -189,7 +189,9 @@ async def _fetch_oauth_endpoints(
                 text=f'discovery {name} {url!r} does not match origin of {well_known_url}',
             )
 
-    return authorization_url, token_url, userinfo_url, issuer
+    pkce_s256_supported = 'S256' in (discovery.get('code_challenge_methods_supported') or [])
+
+    return authorization_url, token_url, userinfo_url, issuer, pkce_s256_supported
 
 
 @noauth
@@ -218,7 +220,7 @@ class OAuthCfgs(aiohttp.web.View):
             # /auth (the former callback target) returns 410 Gone
             if not (oauth_url := oauth_cfg.authorization_url):
                 try:
-                    oauth_url, _, _, _ = await _fetch_oauth_endpoints(
+                    oauth_url, _, _, _, pkce_s256_supported = await _fetch_oauth_endpoints(
                         well_known_url=oauth_cfg.well_known_url,
                     )
                 except Exception:
@@ -227,6 +229,8 @@ class OAuthCfgs(aiohttp.web.View):
                         well_known_url=oauth_cfg.well_known_url,
                     )
                     return None
+            else:
+                pkce_s256_supported = False
 
             return {
                 'name': oauth_cfg.name,
@@ -235,6 +239,7 @@ class OAuthCfgs(aiohttp.web.View):
                 'oauth_url': oauth_url,
                 'client_id': oauth_cfg.client_id,
                 'scope': oauth_cfg.scope,
+                'pkce_supported': pkce_s256_supported,
             }
 
         secret_factory = ctx_util.secret_factory()
@@ -382,8 +387,9 @@ async def find_oauth_identifier(
     access_token: str | None = None,
     code: str | None = None,
     redirect_uri: str | None = None,
+    code_verifier: str | None = None,
 ) -> dm.OAuthUserIdentifier:
-    _, token_url, userinfo_url, issuer = await _fetch_oauth_endpoints(
+    _, token_url, userinfo_url, issuer, _ = await _fetch_oauth_endpoints(
         well_known_url=oauth_cfg.well_known_url,
     )
 
@@ -397,6 +403,7 @@ async def find_oauth_identifier(
                     'client_secret': oauth_cfg.client_secret,
                     'code': code,
                     **({'redirect_uri': redirect_uri} if redirect_uri else {}),
+                    **({'code_verifier': code_verifier} if code_verifier else {}),
                 },
             ) as res:
                 if not res.ok:
@@ -905,6 +912,7 @@ class AuthRequest:
     api_url: str | None = None
     redirect_uri: str | None = None
     use_refresh_token: bool | None = None
+    code_verifier: str | None = None
 
 
 @noauth
@@ -1038,6 +1046,7 @@ class OAuthLogin(aiohttp.web.View):
             api_url=auth_request.api_url,
             redirect_uri=auth_request.redirect_uri,
             use_refresh_token=use_refresh_token,
+            code_verifier=auth_request.code_verifier,
         )
 
     async def _do_authenticate(
@@ -1051,6 +1060,7 @@ class OAuthLogin(aiohttp.web.View):
         api_url: str | None,
         redirect_uri: str | None,
         use_refresh_token: bool,
+        code_verifier: str | None = None,
     ) -> aiohttp.web.StreamResponse:
         """
         Emits an `auth_login` audit event for every failed login attempt (SIEM: brute-force
@@ -1066,6 +1076,7 @@ class OAuthLogin(aiohttp.web.View):
                 api_url=api_url,
                 redirect_uri=redirect_uri,
                 use_refresh_token=use_refresh_token,
+                code_verifier=code_verifier,
             )
         except Exception as e:
             _emit_auth_failure(
@@ -1086,6 +1097,7 @@ class OAuthLogin(aiohttp.web.View):
         api_url: str | None,
         redirect_uri: str | None,
         use_refresh_token: bool,
+        code_verifier: str | None = None,
     ) -> aiohttp.web.StreamResponse:
 
         if (access_token and api_url) or (client_id and code):
@@ -1158,6 +1170,7 @@ class OAuthLogin(aiohttp.web.View):
                     access_token=access_token,
                     code=code,
                     redirect_uri=redirect_uri,
+                    code_verifier=code_verifier,
                 )
 
         user_idp = await db_session.get(
