@@ -23,6 +23,11 @@ components:
           description: >
             Whether a refresh token is issued. Defaults to false for logins with an
             access token and to true otherwise. Always false for OIDC logins.
+        code_verifier:
+          type: string
+          description: >
+            PKCE code verifier (RFC 7636). Required when the authorization request
+            included a code_challenge. Only used for OAUTH (non-GitHub) providers.
     AuthToken:
       type: object
       description: >
@@ -45,6 +50,7 @@ components:
       - oauth_url
       - client_id
       - scope
+      - pkce_supported
       properties:
         name:
           type: string
@@ -58,6 +64,11 @@ components:
           type: string
         scope:
           type: string
+        pkce_supported:
+          type: boolean
+          description: >
+            Whether the IdP advertises S256 PKCE support via
+            code_challenge_methods_supported in its well-known discovery document.
     OpenIdConfig:
       type: object
       required:

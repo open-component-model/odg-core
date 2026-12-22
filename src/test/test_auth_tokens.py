@@ -857,14 +857,32 @@ async def test_fetch_oauth_endpoints_returns_all_three():
     session = _make_well_known_session(_WELL_KNOWN_FULL)
 
     with unittest.mock.patch('aiohttp.ClientSession', return_value=session):
-        auth_url, token_url, userinfo_url, issuer = await middleware.auth._fetch_oauth_endpoints(
+        result = await middleware.auth._fetch_oauth_endpoints(
             well_known_url='https://idp.example.com/.well-known/openid-configuration',
         )
+        auth_url, token_url, userinfo_url, issuer, pkce_s256_supported = result
 
     assert auth_url == 'https://idp.example.com/auth'
     assert token_url == 'https://idp.example.com/token'
     assert userinfo_url == 'https://idp.example.com/userinfo'
     assert issuer == 'https://idp.example.com'
+    assert pkce_s256_supported is False
+
+
+@pytest.mark.asyncio
+async def test_fetch_oauth_endpoints_returns_pkce_supported_when_s256_advertised():
+    discovery = {
+        **_WELL_KNOWN_FULL,
+        'code_challenge_methods_supported': ['plain', 'S256'],
+    }
+    session = _make_well_known_session(discovery)
+
+    with unittest.mock.patch('aiohttp.ClientSession', return_value=session):
+        _, _, _, _, pkce_s256_supported = await middleware.auth._fetch_oauth_endpoints(
+            well_known_url='https://idp.example.com/.well-known/openid-configuration',
+        )
+
+    assert pkce_s256_supported is True
 
 
 @pytest.mark.asyncio
@@ -957,6 +975,7 @@ async def test_find_oauth_identifier_via_access_token():
                     'https://idp/token',
                     'https://idp/userinfo',
                     'https://idp',
+                    False,
                 ),
             ),
         ),
@@ -1004,6 +1023,7 @@ async def test_find_oauth_identifier_via_code_exchanges_token():
                     'https://idp/token',
                     'https://idp/userinfo',
                     'https://idp',
+                    False,
                 ),
             ),
         ),
@@ -1019,6 +1039,53 @@ async def test_find_oauth_identifier_via_code_exchanges_token():
     _, kwargs = token_session.post.call_args
     assert kwargs['data']['code'] == 'auth-code'
     assert kwargs['data']['client_secret'] == 'client-secret'
+
+
+@pytest.mark.asyncio
+async def test_find_oauth_identifier_forwards_code_verifier():
+    oauth_cfg = _make_oauth_cfg()
+    token_session = _make_token_session(access_token='at-from-code')
+
+    userinfo_res = unittest.mock.MagicMock()
+    userinfo_res.ok = True
+    userinfo_res.json = unittest.mock.AsyncMock(return_value={'sub': 'bob', 'groups': []})
+    userinfo_res.__aenter__ = unittest.mock.AsyncMock(return_value=userinfo_res)
+    userinfo_res.__aexit__ = unittest.mock.AsyncMock(return_value=None)
+    userinfo_session = unittest.mock.MagicMock()
+    userinfo_session.get = unittest.mock.MagicMock(return_value=userinfo_res)
+    userinfo_session.__aenter__ = unittest.mock.AsyncMock(return_value=userinfo_session)
+    userinfo_session.__aexit__ = unittest.mock.AsyncMock(return_value=None)
+
+    call_count = 0
+
+    def session_factory():
+        nonlocal call_count
+        call_count += 1
+        return token_session if call_count == 1 else userinfo_session
+
+    with (
+        unittest.mock.patch(
+            'middleware.auth._fetch_oauth_endpoints',
+            new=unittest.mock.AsyncMock(
+                return_value=(
+                    'https://idp/auth',
+                    'https://idp/token',
+                    'https://idp/userinfo',
+                    'https://idp',
+                    True,
+                ),
+            ),
+        ),
+        unittest.mock.patch('aiohttp.ClientSession', side_effect=session_factory),
+    ):
+        await middleware.auth.find_oauth_identifier(
+            oauth_cfg=oauth_cfg,
+            code='auth-code',
+            code_verifier='dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk',
+        )
+
+    _, kwargs = token_session.post.call_args
+    assert kwargs['data']['code_verifier'] == 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk'
 
 
 @pytest.mark.asyncio
@@ -1050,6 +1117,7 @@ async def test_find_oauth_identifier_raises_401_on_error_in_token_response():
                     'https://idp/token',
                     'https://idp/userinfo',
                     'https://idp',
+                    False,
                 ),
             ),
         ),
@@ -1078,6 +1146,7 @@ async def test_find_oauth_identifier_raises_401_when_username_claim_missing():
                     'https://idp/token',
                     'https://idp/userinfo',
                     'https://idp',
+                    False,
                 ),
             ),
         ),
