@@ -20,6 +20,8 @@
   prHourlyLimit: 0,
   automerge: false,
   automergeType: 'pr',
+  // OSV provides public vulnerability data without a GitHub token or account.
+  osvVulnerabilityAlerts: true,
   vulnerabilityAlerts: {
     minimumReleaseAge: null,
     automerge: false,
