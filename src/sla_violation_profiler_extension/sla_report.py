@@ -12,18 +12,18 @@ import collections
 import dataclasses
 import enum
 import os
+import secrets
 import tempfile
 
 import dacite
-import git
-import github.pullrequest
+import github3.exceptions
 import github3.pulls
-import gitutil
 import mako.template
 import ocm
 import structlog
 import version as version_util
 
+import github_util
 import lookups
 import odg.extensions_cfg
 import odg.findings
@@ -418,6 +418,17 @@ def main():
             _generate_report_for_components(out_dir=tmp_dir)
         return
 
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        os.makedirs(
+            name=os.path.join(tmp_dir, os.path.dirname(sla_cfg.filename)),
+            exist_ok=True,
+        )
+        _generate_report_for_components(out_dir=tmp_dir)
+
+        report_path = os.path.join(tmp_dir, sla_cfg.filename)
+        with open(report_path, 'rb') as f:
+            report_content = f.read()
+
     repo_url = sla_cfg.github_repository
     parsed_repo_url = util.urlparse(repo_url)
 
@@ -427,51 +438,57 @@ def main():
     org, repo = parsed_repo_url.path.strip('/').split('/')[:2]
     repository = github_api.repository(org, repo)
 
-    git_cfg = gitutil.GitCfg(
-        repo_url=repository.clone_url,
-        auth=('x-access-token', github_api.session.auth.token),
-        auth_type=gitutil.AuthType.HTTP_TOKEN,
-    )
+    branch_name = f'sla-report-{secrets.token_hex(6)}'
+    message = 'Update SLA violation report'
 
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        gitutil.GitHelper.clone_into(
-            target_directory=tmp_dir,
-            git_cfg=git_cfg,
-            checkout_branch=sla_cfg.branch,
-        )
+    base_sha = repository.branch(sla_cfg.branch).latest_sha()
+    repository.create_branch_ref(branch_name, sha=base_sha)
 
-        _generate_report_for_components(out_dir=tmp_dir)
+    graphql_url = github_util.graphql_endpoint(parsed_repo_url.hostname or 'github.com')
 
-        message = 'Update SLA violation report'
-
-        # token is only valid for ~30min — refresh before push
-        repository = odg.extensions_cfg.github_repository(
-            repo=sla_cfg.github_repository,
-        )
-        github_api = github_api_lookup(repo_url)
-        git_helper = gitutil.GitHelper(
-            repo=git.Repo(tmp_dir),
-            git_cfg=gitutil.GitCfg(
-                repo_url=repository.clone_url,
-                auth=('x-access-token', github_api.session.auth.token),
-                auth_type=gitutil.AuthType.HTTP_TOKEN,
-            ),
-        )
-
-        with github.pullrequest.commit_and_push_to_tmp_branch(
-            repository=repository,
-            git_helper=git_helper,
-            commit_message=message,
-            delete_on_exit=sla_cfg.auto_merge,
-        ) as tmp_branch_name:
-            pull_request: github3.pulls.PullRequest = repository.create_pull(
-                title=message,
-                base=sla_cfg.branch,
-                head=tmp_branch_name,
+    def _purge_branch() -> None:
+        try:
+            repository.ref(f'heads/{branch_name}').delete()
+        except github3.exceptions.NotFoundError:
+            pass  # already deleted by GitHub's auto-delete-head-branches setting
+        except Exception as error:
+            logger.warning(
+                'Failed to delete branch after publication',
+                branch=branch_name,
+                error=error,
             )
-            if sla_cfg.auto_merge:
-                logger.info(f'Merging PR#{pull_request.number} -> {sla_cfg.branch}')
-                pull_request.merge()
+
+    try:
+        commit_oid = github_util.create_signed_commit(
+            graphql_url=graphql_url,
+            token=github_api.session.auth.token,
+            repository=f'{org}/{repo}',
+            branch=branch_name,
+            expected_head_oid=base_sha,
+            message=message,
+            files={sla_cfg.filename: report_content},
+            verify=github_api.session.verify,
+        )
+        logger.info('Created signed commit', oid=commit_oid, branch=branch_name)
+
+        pull_request: github3.pulls.PullRequest = repository.create_pull(
+            title=message,
+            base=sla_cfg.branch,
+            head=branch_name,
+        )
+        if sla_cfg.auto_merge:
+            logger.info('Merging PR', pr_number=pull_request.number, base=sla_cfg.branch)
+            if not pull_request.merge():
+                raise RuntimeError(
+                    f'GitHub did not merge PR#{pull_request.number}; '
+                    'check merge requirements and conflicts',
+                )
+            _purge_branch()
+        else:
+            logger.info('Created PR', pr_number=pull_request.number, url=pull_request.html_url)
+    except Exception:
+        _purge_branch()
+        raise
 
 
 if __name__ == '__main__':

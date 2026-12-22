@@ -1,3 +1,4 @@
+import base64
 import collections.abc
 import datetime
 import functools
@@ -194,6 +195,72 @@ def github_api_request(
     except Exception as e:
         logger.error(f'GitHub API request failed for {url}: {e}')
         return None, None
+
+
+def graphql_endpoint(host: str) -> str:
+    if host == 'github.com':
+        return f'https://api.{host}/graphql'
+    return f'https://{host}/api/graphql'
+
+
+_GRAPHQL_CREATE_COMMIT = """
+mutation($input: CreateCommitOnBranchInput!) {
+  createCommitOnBranch(input: $input) {
+    commit { oid }
+  }
+}
+"""
+
+
+def create_signed_commit(
+    graphql_url: str,
+    token: str,
+    repository: str,
+    branch: str,
+    expected_head_oid: str,
+    message: str,
+    files: dict[str, bytes],
+    verify: bool = True,
+) -> str:
+    """
+    Creates a GitHub-signed commit via the GraphQL `createCommitOnBranch` mutation.
+    `files` maps repo-relative paths to file contents. Returns the new commit OID.
+    """
+    res = requests.post(
+        graphql_url,
+        json={
+            'query': _GRAPHQL_CREATE_COMMIT,
+            'variables': {
+                'input': {
+                    'branch': {
+                        'repositoryNameWithOwner': repository,
+                        'branchName': branch,
+                    },
+                    'message': {'headline': message},
+                    'expectedHeadOid': expected_head_oid,
+                    'fileChanges': {
+                        'additions': [
+                            {
+                                'path': path,
+                                'contents': base64.b64encode(content).decode(),
+                            }
+                            for path, content in files.items()
+                        ],
+                    },
+                },
+            },
+        },
+        headers={'Authorization': f'Bearer {token}'},
+        timeout=30,
+        verify=verify,
+    )
+    res.raise_for_status()
+    data = res.json()
+
+    if errors := data.get('errors'):
+        raise RuntimeError(f'GraphQL error creating commit: {errors}')
+
+    return data['data']['createCommitOnBranch']['commit']['oid']
 
 
 def github_api_request_paginated(
