@@ -27,7 +27,7 @@ dependencies = [
     "jsonschema==4.26.0",
     "kubernetes==37.0.3",
     "mako==1.4.3",
-    "prometheus_client==0.26.0",
+    "prometheus_client==0.27.0",
     "psycopg[binary]==3.3.10",
     "pyjwt==2.15.1",
     "requests==2.34.2",
