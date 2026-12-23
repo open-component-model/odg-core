@@ -300,6 +300,41 @@ async def test_verify_oidc_token_iat_beyond_leeway(rsa_key_pair, oidc_cfg, jwks_
 
 
 @pytest.mark.asyncio
+async def test_verify_oidc_token_exp_within_leeway(rsa_key_pair, oidc_cfg, jwks_client_mock):
+    private_key, _ = rsa_key_pair
+    token = make_token(private_key, clock_offset=-datetime.timedelta(hours=1, seconds=5))
+
+    with unittest.mock.patch(
+        'middleware.auth._get_jwks_client',
+        return_value=jwks_client_mock,
+    ):
+        result = await middleware.auth.verify_oidc_token(
+            token=token,
+            oidc_cfg=oidc_cfg,
+        )
+
+    assert isinstance(result, dm.OidcIdentifier)
+    assert result.sub == SUB
+    assert result.issuer == ISSUER
+
+
+@pytest.mark.asyncio
+async def test_verify_oidc_token_exp_beyond_leeway(rsa_key_pair, oidc_cfg, jwks_client_mock):
+    private_key, _ = rsa_key_pair
+    token = make_token(private_key, clock_offset=-datetime.timedelta(hours=1, minutes=5))
+
+    with unittest.mock.patch(
+        'middleware.auth._get_jwks_client',
+        return_value=jwks_client_mock,
+    ):
+        with pytest.raises(aiohttp.web.HTTPUnauthorized):
+            await middleware.auth.verify_oidc_token(
+                token=token,
+                oidc_cfg=oidc_cfg,
+            )
+
+
+@pytest.mark.asyncio
 async def test_verify_oidc_token_wrong_audience(rsa_key_pair, oidc_cfg, jwks_client_mock):
     private_key, _ = rsa_key_pair
     token = make_token(private_key, audience='wrong-audience')
