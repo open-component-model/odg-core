@@ -71,8 +71,9 @@ def make_token(
     audience: str | list[str] = AUDIENCE,
     sub: str = SUB,
     expired: bool = False,
+    clock_offset: datetime.timedelta = datetime.timedelta(0),
 ):
-    now = datetime.datetime.now(tz=datetime.timezone.utc)
+    now = datetime.datetime.now(tz=datetime.timezone.utc) + clock_offset
     exp = now - datetime.timedelta(minutes=1) if expired else now + datetime.timedelta(hours=1)
     payload = {
         'iss': issuer,
@@ -261,6 +262,41 @@ async def test_verify_oidc_token_valid(rsa_key_pair, oidc_cfg, jwks_client_mock)
     assert isinstance(result, dm.OidcIdentifier)
     assert result.sub == SUB
     assert result.issuer == ISSUER
+
+
+@pytest.mark.asyncio
+async def test_verify_oidc_token_iat_within_leeway(rsa_key_pair, oidc_cfg, jwks_client_mock):
+    private_key, _ = rsa_key_pair
+    token = make_token(private_key, clock_offset=datetime.timedelta(seconds=5))
+
+    with unittest.mock.patch(
+        'middleware.auth._get_jwks_client',
+        return_value=jwks_client_mock,
+    ):
+        result = await middleware.auth.verify_oidc_token(
+            token=token,
+            oidc_cfg=oidc_cfg,
+        )
+
+    assert isinstance(result, dm.OidcIdentifier)
+    assert result.sub == SUB
+    assert result.issuer == ISSUER
+
+
+@pytest.mark.asyncio
+async def test_verify_oidc_token_iat_beyond_leeway(rsa_key_pair, oidc_cfg, jwks_client_mock):
+    private_key, _ = rsa_key_pair
+    token = make_token(private_key, clock_offset=datetime.timedelta(minutes=5))
+
+    with unittest.mock.patch(
+        'middleware.auth._get_jwks_client',
+        return_value=jwks_client_mock,
+    ):
+        with pytest.raises(aiohttp.web.HTTPUnauthorized):
+            await middleware.auth.verify_oidc_token(
+                token=token,
+                oidc_cfg=oidc_cfg,
+            )
 
 
 @pytest.mark.asyncio
