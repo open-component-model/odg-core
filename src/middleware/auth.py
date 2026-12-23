@@ -43,6 +43,7 @@ import util
 logger = structlog.get_logger(__name__)
 
 SESSION_TOKEN_MAX_AGE = datetime.timedelta(minutes=5)
+OIDC_TOKEN_LEEWAY = datetime.timedelta(seconds=30)
 
 _jwks_clients: cachetools.TTLCache[str, jwt.PyJWKClient] = cachetools.TTLCache(maxsize=16, ttl=300)
 REFRESH_TOKEN_MAX_AGE = datetime.timedelta(days=183)
@@ -655,6 +656,7 @@ async def verify_oidc_token(
             algorithms=['RS256'],
             issuer=oidc_cfg.issuer,
             audience=oidc_cfg.audiences,
+            leeway=OIDC_TOKEN_LEEWAY,
             options={'require': ['exp', 'iat', 'iss', 'sub', 'aud']},
         )
     except aiohttp.web.HTTPUnauthorized:
