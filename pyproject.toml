@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools==84.2.1", "semver==3.2.1"]
+requires = ["setuptools==84.2.1", "semver==3.2.2"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -60,7 +60,7 @@ dev = [
     "testcontainers[postgres]==4.15.0",
     "ruff==0.17.7",
     "bandit==1.9.4",
-    "semver==3.2.1",
+    "semver==3.2.2",
     "setuptools==84.2.1",
 ]
 
