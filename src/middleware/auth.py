@@ -658,7 +658,7 @@ async def verify_oidc_token(
             issuer=oidc_cfg.issuer,
             audience=oidc_cfg.audiences,
             leeway=OIDC_TOKEN_LEEWAY,
-            options={'require': ['exp', 'iat', 'iss', 'sub', 'aud']},
+            options={'require': ['exp', 'iat', 'iss', 'aud', oidc_cfg.username_claim]},
         )
     except aiohttp.web.HTTPUnauthorized:
         raise
@@ -667,8 +667,9 @@ async def verify_oidc_token(
         raise aiohttp.web.HTTPUnauthorized
 
     return dm.OidcIdentifier(
-        sub=claims['sub'],
+        sub=claims[oidc_cfg.username_claim],
         issuer=oidc_cfg.issuer,
+        groups=claims.get(oidc_cfg.groups_claim, []),
     )
 
 
@@ -680,20 +681,32 @@ def find_oidc_role_bindings(
         subjects: list[secret_mgmt.oauth_cfg.Subject],
     ) -> secret_mgmt.oauth_cfg.Subject | None:
         for subject in subjects:
-            if subject.type is secret_mgmt.oauth_cfg.SubjectType.OIDC_SUB:
+            if subject.type is secret_mgmt.oauth_cfg.SubjectType.OIDC_GROUP:
+                if any(subject.matches(group) for group in user_identifier.groups):
+                    return subject
+
+            elif subject.type is secret_mgmt.oauth_cfg.SubjectType.OIDC_SUB:
                 if subject.matches(user_identifier.sub):
                     return subject
 
     for role_binding in oidc_cfg.role_bindings:
-        if not find_oidc_subject(subjects=role_binding.subjects):
+        if not (subject := find_oidc_subject(subjects=role_binding.subjects)):
             continue
+
+        group = None
+        username = None
+        if subject.type is secret_mgmt.oauth_cfg.SubjectType.OIDC_GROUP:
+            group = subject.name
+        elif subject.type is secret_mgmt.oauth_cfg.SubjectType.OIDC_SUB:
+            username = subject.name
 
         yield from (
             dm.RoleBinding(
                 name=role,
                 origin=dm.OidcRoleBindingOrigin(
                     issuer=user_identifier.issuer,
-                    sub=user_identifier.sub,
+                    sub=username,
+                    group=group,
                 ),
             )
             for role in role_binding.roles
@@ -1220,14 +1233,20 @@ class OAuthLogin(aiohttp.web.View):
                 ]
                 user.role_bindings = preserved_bindings + role_bindings
 
-                if idp_type is secret_mgmt.oauth_cfg.OAuthCfgTypes.OAUTH:
+                if idp_type in (
+                    secret_mgmt.oauth_cfg.OAuthCfgTypes.OAUTH,
+                    secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
+                ):
                     old_identifier = user_idp.identifier
                     # update non-identifying properties, e.g. assigned groups
                     user_idp.identifier = util.dict_serialisation(user_identifier)
 
                 await db_session.commit()
 
-                if idp_type is secret_mgmt.oauth_cfg.OAuthCfgTypes.OAUTH:
+                if idp_type in (
+                    secret_mgmt.oauth_cfg.OAuthCfgTypes.OAUTH,
+                    secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
+                ):
                     odg.audit.emit(
                         action='user_identity_updated',
                         msg='user identity metadata updated',

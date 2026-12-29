@@ -20,6 +20,7 @@ class SubjectType(enum.StrEnum):
     GITHUB_TEAM = 'github-team'
     OAUTH_GROUP = 'oauth-group'
     OAUTH_SUB = 'oauth-sub'
+    OIDC_GROUP = 'oidc-group'
     OIDC_SUB = 'oidc-sub'
 
 
@@ -53,8 +54,8 @@ class OAuthCfg:
     client_secret: str | None = dataclasses.field(default=None, repr=False)  # github/oauth only
     role_bindings: list[RoleBinding] = dataclasses.field(default_factory=list)
     well_known_url: str | None = None
-    username_claim: str = 'sub'  # oauth only
-    groups_claim: str = 'groups'  # oauth only
+    username_claim: str = 'sub'  # oauth/oidc only
+    groups_claim: str = 'groups'  # oauth/oidc only
     scope: str = 'openid'  # github/oauth only
     audiences: list[str] = dataclasses.field(default_factory=list)  # oidc only
     ca_bundle: str | None = None  # oidc only: path to PEM CA bundle for issuer endpoints

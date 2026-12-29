@@ -192,20 +192,32 @@ def iter_oidc_role_bindings(
             subjects: list[secret_mgmt.oauth_cfg.Subject],
         ) -> secret_mgmt.oauth_cfg.Subject | None:
             for subject in subjects:
-                if subject.type is secret_mgmt.oauth_cfg.SubjectType.OIDC_SUB:
+                if subject.type is secret_mgmt.oauth_cfg.SubjectType.OIDC_GROUP:
+                    if any(subject.matches(group) for group in identifier.groups):
+                        return subject
+
+                elif subject.type is secret_mgmt.oauth_cfg.SubjectType.OIDC_SUB:
                     if subject.matches(identifier.sub):
                         return subject
 
         for role_binding in oidc_cfg.role_bindings:
-            if not find_oidc_subject(subjects=role_binding.subjects):
+            if not (subject := find_oidc_subject(subjects=role_binding.subjects)):
                 continue
+
+            group = None
+            username = None
+            if subject.type is secret_mgmt.oauth_cfg.SubjectType.OIDC_GROUP:
+                group = subject.name
+            if subject.type is secret_mgmt.oauth_cfg.SubjectType.OIDC_SUB:
+                username = subject.name
 
             yield from (
                 dm.RoleBinding(
                     name=role,
                     origin=dm.OidcRoleBindingOrigin(
                         issuer=identifier.issuer,
-                        sub=identifier.sub,
+                        sub=username,
+                        group=group,
                     ),
                 )
                 for role in role_binding.roles

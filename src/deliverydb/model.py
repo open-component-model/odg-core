@@ -138,10 +138,11 @@ class OidcRoleBindingOrigin(RoleBindingOrigin):
     type: RoleBindingOriginType = RoleBindingOriginType.OIDC
     issuer: str
     sub: str
+    group: str | None = None
 
     @property
     def key(self) -> str:
-        return f'{self.type}|{self.issuer}|{self.sub}'
+        return f'{self.type}|{self.issuer}|{self.sub}|{self.group}'
 
 
 @dataclasses.dataclass(kw_only=True)
@@ -253,6 +254,7 @@ class GitHubAppIdentifier(Identifier):
 class OidcIdentifier(Identifier):
     sub: str
     issuer: str
+    groups: list[str] = dataclasses.field(default_factory=list)
 
     @property
     def normalised(self) -> str:
