@@ -254,7 +254,9 @@ class OAuthCfgs(aiohttp.web.View):
             data=[
                 cfg_dict
                 for oauth_cfg in oauth_cfgs
-                if (cfg_dict := await oauth_cfg_to_dict(oauth_cfg)) is not None
+                # oidc cfgs have no interactive (dashboard) login flow
+                if oauth_cfg.type is not secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC
+                and (cfg_dict := await oauth_cfg_to_dict(oauth_cfg)) is not None
             ],
         )
 
@@ -468,20 +470,19 @@ async def find_oauth_identifier(
 
 
 def find_role_bindings(
-    cfg: secret_mgmt.oauth_cfg.OAuthCfg | secret_mgmt.oauth_cfg.OidcCfg,
+    oauth_cfg: secret_mgmt.oauth_cfg.OAuthCfg,
     user_identifier: (
         dm.GitHubAppIdentifier | dm.GitHubUserIdentifier | dm.OidcIdentifier | dm.OAuthUserIdentifier
     ),
 ) -> collections.abc.Iterable[dm.RoleBinding]:
-    if isinstance(cfg, secret_mgmt.oauth_cfg.OidcCfg):
+    if oauth_cfg.type is secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC:
         yield from find_oidc_role_bindings(
-            oidc_cfg=cfg,
+            oidc_cfg=oauth_cfg,
             user_identifier=user_identifier,
         )
         return
 
-    oauth_cfg = cfg
-    if oauth_cfg.type is secret_mgmt.oauth_cfg.OAuthCfgTypes.GITHUB:
+    elif oauth_cfg.type is secret_mgmt.oauth_cfg.OAuthCfgTypes.GITHUB:
         github_api_lookup = lookups.github_api_lookup()
         github_host = urllib.parse.urlparse(oauth_cfg.api_url).hostname.lower()
 
@@ -559,8 +560,8 @@ def find_role_bindings(
 
 def find_oidc_cfg(
     token: str,
-    oidc_cfgs: collections.abc.Iterable[secret_mgmt.oauth_cfg.OidcCfg],
-) -> secret_mgmt.oauth_cfg.OidcCfg:
+    oidc_cfgs: collections.abc.Iterable[secret_mgmt.oauth_cfg.OAuthCfg],
+) -> secret_mgmt.oauth_cfg.OAuthCfg:
     try:
         unverified_issuer = jwt.decode(
             token,
@@ -587,7 +588,7 @@ def find_oidc_cfg(
 
 
 async def _get_jwks_client(
-    oidc_cfg: secret_mgmt.oauth_cfg.OidcCfg,
+    oidc_cfg: secret_mgmt.oauth_cfg.OAuthCfg,
 ) -> jwt.PyJWKClient:
     jwks_client = _jwks_clients.get(oidc_cfg.issuer)
     if jwks_client is not None:
@@ -604,7 +605,7 @@ async def _get_jwks_client(
     try:
         async with aiohttp.ClientSession(headers=headers) as session:
             async with session.get(
-                oidc_cfg.oidc_cfg_url,
+                oidc_cfg.well_known_url,
                 timeout=aiohttp.ClientTimeout(total=10),
                 allow_redirects=False,
                 ssl=ssl_context,
@@ -641,7 +642,7 @@ async def _get_jwks_client(
 
 async def verify_oidc_token(
     token: str,
-    oidc_cfg: secret_mgmt.oauth_cfg.OidcCfg,
+    oidc_cfg: secret_mgmt.oauth_cfg.OAuthCfg,
 ) -> dm.OidcIdentifier:
     try:
         jwks_client = await _get_jwks_client(oidc_cfg=oidc_cfg)
@@ -672,7 +673,7 @@ async def verify_oidc_token(
 
 
 def find_oidc_role_bindings(
-    oidc_cfg: secret_mgmt.oauth_cfg.OidcCfg,
+    oidc_cfg: secret_mgmt.oauth_cfg.OAuthCfg,
     user_identifier: dm.OidcIdentifier,
 ) -> collections.abc.Iterable[dm.RoleBinding]:
     def find_oidc_subject(
@@ -1127,25 +1128,36 @@ class OAuthLogin(aiohttp.web.View):
 
         secret_factory = ctx_util.secret_factory()
 
+        try:
+            oauth_cfgs = secret_factory.oauth_cfg()
+        except secret_mgmt.SecretTypeNotFound:
+            oauth_cfgs = []
+
         if idp_type is secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC:
-            try:
-                oidc_cfgs = secret_factory.oidc_cfg()
-            except secret_mgmt.SecretTypeNotFound:
+            oidc_cfgs = [
+                oauth_cfg
+                for oauth_cfg in oauth_cfgs
+                if oauth_cfg.type is secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC
+            ]
+            if not oidc_cfgs:
                 raise aiohttp.web.HTTPUnauthorized(text='No OIDC providers configured')
 
-            oidc_cfg = find_oidc_cfg(
+            oauth_cfg = find_oidc_cfg(
                 token=oidc_token,
                 oidc_cfgs=oidc_cfgs,
             )
             user_identifier = await verify_oidc_token(
                 token=oidc_token,
-                oidc_cfg=oidc_cfg,
+                oidc_cfg=oauth_cfg,
             )
 
         else:
-            try:
-                oauth_cfgs = secret_factory.oauth_cfg()
-            except secret_mgmt.SecretTypeNotFound:
+            oauth_cfgs = [
+                oauth_cfg
+                for oauth_cfg in oauth_cfgs
+                if oauth_cfg.type is not secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC
+            ]
+            if not oauth_cfgs:
                 raise aiohttp.web.HTTPUnauthorized(text='No OAuth providers configured')
 
             oauth_cfg = find_oauth_cfg(
@@ -1186,9 +1198,7 @@ class OAuthLogin(aiohttp.web.View):
         role_bindings = util.dict_serialisation(
             set(
                 find_role_bindings(
-                    cfg=oidc_cfg
-                    if idp_type is secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC
-                    else oauth_cfg,
+                    oauth_cfg=oauth_cfg,
                     user_identifier=user_identifier,
                 ),
             ),

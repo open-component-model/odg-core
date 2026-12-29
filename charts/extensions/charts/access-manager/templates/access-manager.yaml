@@ -28,8 +28,8 @@ spec:
             {{- toYaml . | nindent 12 }}
           {{- end }}
           serviceAccountName: {{ .Chart.Name }}
-          # required to derive the default k8s oidc-cfg (see SecretFactory); without it, role
-          # bindings of OIDC service accounts are revoked as "no longer configured"
+          # required to derive the default k8s oauth-cfg entry of type oidc (see SecretFactory);
+          # without it, role bindings of OIDC service accounts are revoked as "no longer configured"
           automountServiceAccountToken: true
           securityContext:
             {{- include "odg.podSecurityContext" . | nindent 12 }}
@@ -63,8 +63,6 @@ spec:
                   mountPath: /secrets/github-app
                 - name: oauth-cfg
                   mountPath: /secrets/oauth-cfg
-                - name: oidc-cfg
-                  mountPath: /secrets/oidc-cfg
               {{- with (.Values.cronjob).resources }}
               resources:
                 {{- toYaml . | nindent 16 }}
@@ -89,11 +87,6 @@ spec:
             - name: oauth-cfg
               secret:
                 secretName: secret-factory-oauth-cfg
-                defaultMode: 288 # octal 0440: owner+group read-only
-                optional: true
-            - name: oidc-cfg
-              secret:
-                secretName: secret-factory-oidc-cfg
                 defaultMode: 288 # octal 0440: owner+group read-only
                 optional: true
           restartPolicy: Never

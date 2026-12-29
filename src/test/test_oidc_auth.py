@@ -37,9 +37,10 @@ def rsa_key_pair():
 
 @pytest.fixture()
 def oidc_cfg():
-    return secret_mgmt.oauth_cfg.OidcCfg(
+    return secret_mgmt.oauth_cfg.OAuthCfg(
         name='test',
-        issuer=ISSUER,
+        type=secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
+        api_url=ISSUER,
         audiences=[AUDIENCE],
         role_bindings=[
             secret_mgmt.oauth_cfg.RoleBinding(
@@ -153,11 +154,12 @@ async def test_get_jwks_client_rejects_redirect(oidc_cfg):
             await middleware.auth._get_jwks_client(oidc_cfg=oidc_cfg)
 
 
-def test_oidc_cfg_rejects_http_issuer():
+def test_oidc_oauth_cfg_rejects_http_issuer():
     with pytest.raises(ValueError, match='must use HTTPS'):
-        secret_mgmt.oauth_cfg.OidcCfg(
+        secret_mgmt.oauth_cfg.OAuthCfg(
             name='test',
-            issuer='http://example.com/issuer',
+            type=secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
+            api_url='http://example.com/issuer',
             audiences=[AUDIENCE],
         )
 
@@ -203,7 +205,7 @@ async def test_get_jwks_client_fetches_discovery_and_jwks_uri(oidc_cfg):
 
     session_cls.assert_called_once_with(headers={})
     session_mock.get.assert_called_once_with(
-        oidc_cfg.oidc_cfg_url,
+        oidc_cfg.well_known_url,
         timeout=unittest.mock.ANY,
         allow_redirects=False,
         ssl=None,
@@ -404,9 +406,10 @@ def test_find_oidc_role_bindings_no_match(oidc_cfg):
 
 
 def test_find_oidc_role_bindings_regex_match():
-    cfg = secret_mgmt.oauth_cfg.OidcCfg(
+    cfg = secret_mgmt.oauth_cfg.OAuthCfg(
         name='test',
-        issuer=ISSUER,
+        type=secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
+        api_url=ISSUER,
         audiences=[AUDIENCE],
         role_bindings=[
             secret_mgmt.oauth_cfg.RoleBinding(

@@ -31,14 +31,27 @@ import secret_mgmt.signing_cfg
 SECRET = 's3cr3t-value-not-matching-any-scrubber'
 
 
+# explicit values for fields whose generic dummy would fail the class's own validation
+_FIELD_OVERRIDES = {
+    secret_mgmt.oauth_cfg.OAuthCfg: {
+        'api_url': 'https://dummy',
+        'client_id': 'dummy',
+        'type': secret_mgmt.oauth_cfg.OAuthCfgTypes.OAUTH,
+    },
+}
+
+
 def _init_with_secret(cls, secret_field: str):
     """instantiate a dataclass with dummy values, `secret_field` set to SECRET"""
     field_values = {}
+    overrides = _FIELD_OVERRIDES.get(cls, {})
     for field in dataclasses.fields(cls):
         if not field.init:
             continue
         if field.name == secret_field:
             field_values[field.name] = SECRET
+        elif field.name in overrides:
+            field_values[field.name] = overrides[field.name]
         elif field.type is str or field.type == 'str':
             field_values[field.name] = 'dummy'
         elif field.type is int or field.type == 'int':

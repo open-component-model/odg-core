@@ -28,10 +28,10 @@ def sa_dir(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> pathlib.P
 
 def _injected_cfg(
     secrets_dict: dict[str, dict[str, object]] | None = None,
-) -> secret_mgmt.oauth_cfg.OidcCfg | None:
+) -> secret_mgmt.oauth_cfg.OAuthCfg | None:
     factory = secret_mgmt.SecretFactory(secrets_dict=secrets_dict or {})
     try:
-        return factory.secret_element_value('oidc-cfg', CFG_NAME)
+        return factory.secret_element_value('oauth-cfg', CFG_NAME)
     except secret_mgmt.SecretTypeNotFound:
         return None
 
@@ -47,6 +47,8 @@ def test_no_token_does_not_inject(tmp_path: pathlib.Path, monkeypatch: pytest.Mo
 def test_injects_cfg_from_token(sa_dir: pathlib.Path):
     cfg = _injected_cfg()
 
+    assert cfg.type is secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC
+    assert cfg.api_url == ISSUER
     assert cfg.issuer == ISSUER
     assert cfg.audiences == ['odg-delivery-service']
     assert cfg.ca_bundle == str(sa_dir / 'ca.crt')
@@ -86,25 +88,27 @@ def test_namespace_is_regex_escaped(sa_dir: pathlib.Path):
 
 
 def test_explicit_cfg_takes_precedence(sa_dir: pathlib.Path):
-    explicit = secret_mgmt.oauth_cfg.OidcCfg(
+    explicit = secret_mgmt.oauth_cfg.OAuthCfg(
         name=CFG_NAME,
-        issuer='https://explicit.example.com',
+        type=secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
+        api_url='https://explicit.example.com',
         audiences=['custom'],
     )
 
-    assert _injected_cfg({'oidc-cfg': {CFG_NAME: explicit}}) is explicit
+    assert _injected_cfg({'oauth-cfg': {CFG_NAME: explicit}}) is explicit
 
 
-def test_other_oidc_cfgs_are_kept(sa_dir: pathlib.Path):
-    other = secret_mgmt.oauth_cfg.OidcCfg(
+def test_other_oauth_cfgs_are_kept(sa_dir: pathlib.Path):
+    other = secret_mgmt.oauth_cfg.OAuthCfg(
         name='other',
-        issuer='https://other.example.com',
+        type=secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
+        api_url='https://other.example.com',
         audiences=['custom'],
     )
 
-    factory = secret_mgmt.SecretFactory(secrets_dict={'oidc-cfg': {'other': other}})
+    factory = secret_mgmt.SecretFactory(secrets_dict={'oauth-cfg': {'other': other}})
 
-    assert factory.secret_element_names('oidc-cfg') == ['other', CFG_NAME]
+    assert factory.secret_element_names('oauth-cfg') == ['other', CFG_NAME]
 
 
 @pytest.mark.parametrize(
@@ -112,7 +116,7 @@ def test_other_oidc_cfgs_are_kept(sa_dir: pathlib.Path):
     (
         'not-a-jwt',
         _make_token({'sub': 'no-issuer-claim'}),
-        # legacy secret-based token, OidcCfg rejects non-https issuers
+        # legacy secret-based token, oidc `OAuthCfg` rejects non-https issuers
         _make_token({'iss': 'kubernetes/serviceaccount'}),
     ),
 )
@@ -129,14 +133,14 @@ def test_missing_namespace_file_is_skipped(sa_dir: pathlib.Path):
 
 
 def _iter_role_names(
-    oidc_cfgs: list[secret_mgmt.oauth_cfg.OidcCfg],
+    oauth_cfgs: list[secret_mgmt.oauth_cfg.OAuthCfg],
     sub: str,
 ) -> list[str]:
     return [
         role_binding.name
         for role_binding in access_manager_extension.iter_oidc_role_bindings(
             identifier=dm.OidcIdentifier(sub=sub, issuer=ISSUER),
-            oidc_cfgs=oidc_cfgs,
+            oidc_cfgs=oauth_cfgs,
         )
     ]
 
@@ -145,7 +149,7 @@ def test_access_manager_grants_writer_with_injected_cfg(sa_dir: pathlib.Path):
     cfg = _injected_cfg()
 
     assert _iter_role_names(
-        oidc_cfgs=[cfg],
+        oauth_cfgs=[cfg],
         sub='system:serviceaccount:odg:artefact-enumerator',
     ) == ['writer']
 
@@ -155,7 +159,7 @@ def test_access_manager_revokes_without_injected_cfg(
     monkeypatch: pytest.MonkeyPatch,
 ):
     # pod without mounted service account token (automountServiceAccountToken: false): the
-    # access-manager then sees no oidc-cfg and would drop the bindings granted at login
+    # access-manager then sees no oidc `oauth-cfg` and would drop the bindings granted at login
     monkeypatch.setattr(secret_mgmt, '_K8S_SA_DIR', tmp_path)
 
     factory = secret_mgmt.SecretFactory(secrets_dict={})
@@ -163,7 +167,7 @@ def test_access_manager_revokes_without_injected_cfg(
     assert factory.secret_types() == []
     assert (
         _iter_role_names(
-            oidc_cfgs=[],
+            oauth_cfgs=[],
             sub='system:serviceaccount:odg:artefact-enumerator',
         )
         == []

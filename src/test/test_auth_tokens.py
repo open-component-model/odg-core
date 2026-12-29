@@ -621,8 +621,11 @@ async def test_github_login_via_code_and_client_id(signing_cfg):
     oauth_cfg_mock = unittest.mock.MagicMock()
     oauth_cfg_mock.type = secret_mgmt.oauth_cfg.OAuthCfgTypes.GITHUB
 
+    secret_factory_mock = unittest.mock.MagicMock()
+    secret_factory_mock.oauth_cfg.return_value = [oauth_cfg_mock]
+
     with (
-        unittest.mock.patch('ctx_util.secret_factory'),
+        unittest.mock.patch('ctx_util.secret_factory', return_value=secret_factory_mock),
         unittest.mock.patch.object(
             middleware.auth,
             'find_oauth_cfg',
@@ -664,8 +667,11 @@ async def test_github_login_via_access_token_and_api_url(signing_cfg):
     oauth_cfg_mock = unittest.mock.MagicMock()
     oauth_cfg_mock.type = secret_mgmt.oauth_cfg.OAuthCfgTypes.GITHUB
 
+    secret_factory_mock = unittest.mock.MagicMock()
+    secret_factory_mock.oauth_cfg.return_value = [oauth_cfg_mock]
+
     with (
-        unittest.mock.patch('ctx_util.secret_factory'),
+        unittest.mock.patch('ctx_util.secret_factory', return_value=secret_factory_mock),
         unittest.mock.patch.object(
             middleware.auth,
             'find_oauth_cfg',
@@ -692,6 +698,19 @@ async def test_github_login_via_access_token_and_api_url(signing_cfg):
     assert response.status == 200
 
 
+def _oidc_secret_factory() -> unittest.mock.MagicMock:
+    secret_factory = unittest.mock.MagicMock()
+    secret_factory.oauth_cfg.return_value = [
+        secret_mgmt.oauth_cfg.OAuthCfg(
+            name='oidc',
+            type=secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
+            api_url='https://issuer.example.com',
+            audiences=['odg-delivery-service'],
+        ),
+    ]
+    return secret_factory
+
+
 @pytest.mark.asyncio
 async def test_oidc_login_via_authorization_header():
     view = _make_login_view(
@@ -700,7 +719,7 @@ async def test_oidc_login_via_authorization_header():
     )
 
     with (
-        unittest.mock.patch('ctx_util.secret_factory'),
+        unittest.mock.patch('ctx_util.secret_factory', return_value=_oidc_secret_factory()),
         unittest.mock.patch.object(
             middleware.auth,
             'find_oidc_cfg',
@@ -731,7 +750,7 @@ async def test_oidc_login_via_authorization_header_no_body():
     )
 
     with (
-        unittest.mock.patch('ctx_util.secret_factory'),
+        unittest.mock.patch('ctx_util.secret_factory', return_value=_oidc_secret_factory()),
         unittest.mock.patch.object(
             middleware.auth,
             'find_oidc_cfg',
@@ -765,7 +784,7 @@ async def test_oidc_login_via_access_token_in_body():
     )
 
     with (
-        unittest.mock.patch('ctx_util.secret_factory'),
+        unittest.mock.patch('ctx_util.secret_factory', return_value=_oidc_secret_factory()),
         unittest.mock.patch.object(
             middleware.auth,
             'find_oidc_cfg',
@@ -1276,8 +1295,11 @@ async def test_oauth_login_via_code_and_client_id(signing_cfg):
     oauth_cfg_mock = unittest.mock.MagicMock()
     oauth_cfg_mock.type = secret_mgmt.oauth_cfg.OAuthCfgTypes.OAUTH
 
+    secret_factory_mock = unittest.mock.MagicMock()
+    secret_factory_mock.oauth_cfg.return_value = [oauth_cfg_mock]
+
     with (
-        unittest.mock.patch('ctx_util.secret_factory'),
+        unittest.mock.patch('ctx_util.secret_factory', return_value=secret_factory_mock),
         unittest.mock.patch.object(
             middleware.auth,
             'find_oauth_cfg',
@@ -1351,8 +1373,11 @@ async def test_relogin_updates_role_bindings_github():
     oauth_cfg_mock = unittest.mock.MagicMock()
     oauth_cfg_mock.type = secret_mgmt.oauth_cfg.OAuthCfgTypes.GITHUB
 
+    secret_factory_mock = unittest.mock.MagicMock()
+    secret_factory_mock.oauth_cfg.return_value = [oauth_cfg_mock]
+
     with (
-        unittest.mock.patch('ctx_util.secret_factory'),
+        unittest.mock.patch('ctx_util.secret_factory', return_value=secret_factory_mock),
         unittest.mock.patch.object(
             middleware.auth,
             'find_oauth_cfg',
@@ -1409,8 +1434,11 @@ async def test_relogin_preserves_manual_role_bindings():
     oauth_cfg_mock = unittest.mock.MagicMock()
     oauth_cfg_mock.type = secret_mgmt.oauth_cfg.OAuthCfgTypes.GITHUB
 
+    secret_factory_mock = unittest.mock.MagicMock()
+    secret_factory_mock.oauth_cfg.return_value = [oauth_cfg_mock]
+
     with (
-        unittest.mock.patch('ctx_util.secret_factory'),
+        unittest.mock.patch('ctx_util.secret_factory', return_value=secret_factory_mock),
         unittest.mock.patch.object(
             middleware.auth,
             'find_oauth_cfg',

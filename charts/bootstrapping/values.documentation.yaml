@@ -1942,10 +1942,21 @@ secrets:
       privileges: readonly
 
   # @param secrets.oauth-cfg mapping of a secret-name (freely selectable) and the oauth configuration
+  #
+  # note: when running in-cluster, ODG automatically derives an entry named "k8s-cluster" of type
+  # oidc for the extensions of this deployment, so no configuration is required for them:
+  # - api_url: the `iss` claim of the service account token mounted into the delivery-service
+  #   (on managed clusters, e.g. Gardener or Kyma, this is the external API server URL and
+  #   differs from https://kubernetes.default.svc.cluster.local)
+  # - audiences: ["odg-delivery-service"] (extensions get a token with this audience projected)
+  # - role_bindings: role "writer" for all service accounts of the namespace ODG is running in
+  # The entry is only derived in processes with a mounted service account token (delivery-service
+  # and access-manager). Define an entry named "k8s-cluster" to override it, other names are
+  # added alongside it.
   oauth-cfg:
     primary:
       # @param secrets.oauth-cfg.<name>.name name of the oauth configuration as displayed to the user
-      # for selection in the delivery-dashboard
+      # for selection in the delivery-dashboard (type oidc: not displayed)
       name: ""
       # @param secrets.oauth-cfg.<name>.type the type of oauth configuration
       # options:
@@ -1953,12 +1964,20 @@ secrets:
       #   membership is resolved via the GitHub API
       # - oauth (default): any OIDC-compliant provider; endpoints are discovered via well_known_url
       #   (or <api_url>/.well-known/openid-configuration); group membership is read from a claim
+      # - oidc: machine-to-machine login with OIDC-compliant JWTs signed with RS256 (e.g.
+      #   Kubernetes ServiceAccount tokens, GitHub Actions OIDC tokens), presented as bearer token;
+      #   no client credentials, not offered for login in the delivery-dashboard. Tokens signed
+      #   with other algorithms (e.g. ES256, RS512) are rejected.
       type: oauth
-      # @param secrets.oauth-cfg.<name>.api_url the base url of the IDP instance; used to derive
-      # well_known_url when well_known_url is not set explicitly
+      # @param secrets.oauth-cfg.<name>.api_url github/oauth: the base url of the IDP instance;
+      # oidc: the token issuer, must use HTTPS and match the token's `iss` claim exactly (no
+      # trailing slash unless the issuer has one). Used to derive well_known_url when
+      # well_known_url is not set explicitly
       # e.g.
       # api_url: https://api.github.com          # GitHub
       # api_url: https://accounts.example.com    # generic OIDC provider
+      # api_url: https://discovery.ingress.<landscape>/projects/<project>/shoots/<uid>/issuer
+      #                                          # oidc, Gardener shoot with managed issuer
       api_url: ""
       # @param secrets.oauth-cfg.<name>.well_known_url optional override for the OpenID Connect
       # discovery document url; defaults to <api_url>/.well-known/openid-configuration
@@ -1967,16 +1986,33 @@ secrets:
       # well_known_url: https://accounts.example.com/oauth2/.well-known/openid-configuration
       well_known_url: null
       # @param secrets.oauth-cfg.<name>.client_id the client id of the OAuth App
+      # (required for github/oauth, unused for oidc)
       client_id: ""
       # @param secrets.oauth-cfg.<name>.client_secret a client secret of the OAuth App
+      # (required for github/oauth, unused for oidc)
       client_secret: ""
+      # @param secrets.oauth-cfg.<name>.scope the scope requested during login; defaults to "openid"
+      # (github/oauth only)
+      scope: openid
       # @param secrets.oauth-cfg.<name>.username_claim claim in the userinfo response whose value is
-      # used as the user's unique identifier; defaults to "sub"
+      # used as the user's unique identifier; defaults to "sub" (oauth only)
       username_claim: sub
       # @param secrets.oauth-cfg.<name>.groups_claim claim in the userinfo response that contains the
       # list of groups the user belongs to; used for role binding matching with type "oauth-group";
-      # defaults to "groups"
+      # defaults to "groups" (oauth only)
       groups_claim: groups
+      # @param secrets.oauth-cfg.<name>.audiences list of accepted audience values in the token's
+      # aud claim (oidc only, required)
+      # e.g.
+      # audiences:
+      #   - delivery-service
+      audiences: []
+      # @param secrets.oauth-cfg.<name>.ca_bundle optional path to a PEM CA bundle used for TLS
+      # verification of the issuer's discovery and JWKS endpoints (oidc only)
+      ca_bundle: null
+      # @param secrets.oauth-cfg.<name>.bearer_token_path optional path to a bearer token sent with
+      # discovery and JWKS requests, e.g. if the issuer is a Kubernetes API server (oidc only)
+      bearer_token_path: null
       # @param secrets.oauth-cfg.<name>.role_bindings a list of mappings between user roles and the
       # respective subjects these roles should be assigned to
       role_bindings:
@@ -2001,72 +2037,12 @@ secrets:
               # - github-team: name is expected as <org-name>/<team-slug> (exact, used to query GitHub API)
               # - oauth-group: name is matched as a regex against each value in the groups_claim list
               # - oauth-sub: name is matched as a regex against the username_claim value
+              # - oidc-sub: name is matched as a regex against the sub claim of the token (oidc only)
             - type: ""
               # @param secrets.oauth-cfg.<name>.role_bindings[].subjects[].name the name of the subject.
               # Interpreted as a Python regex (re.fullmatch): plain names (e.g. "alice") match
               # literally, patterns (e.g. "shoot-.*") are also supported. For github-org and
               # github-team, the value is used as-is to query the GitHub API and is not a regex.
-              name: ""
-
-  # @param secrets.oidc-cfg mapping of a secret-name (freely selectable) and the OIDC configuration
-  # for machine-to-machine authentication using OIDC-compliant JWTs signed with RS256 (e.g.
-  # Kubernetes ServiceAccount tokens, GitHub Actions OIDC tokens). Tokens signed with other
-  # algorithms (e.g. ES256, RS512) are rejected.
-  #
-  # note: when running in-cluster, ODG automatically derives an entry named "k8s-cluster" for
-  # the extensions of this deployment, so no configuration is required for them:
-  # - issuer: the `iss` claim of the service account token mounted into the delivery-service
-  #   (on managed clusters, e.g. Gardener or Kyma, this is the external API server URL and
-  #   differs from https://kubernetes.default.svc.cluster.local)
-  # - audiences: ["odg-delivery-service"] (extensions get a token with this audience projected)
-  # - role_bindings: role "writer" for all service accounts of the namespace ODG is running in
-  # The entry is only derived in processes with a mounted service account token (delivery-service
-  # and access-manager). Define an entry named "k8s-cluster" to override it, other names are
-  # added alongside it.
-  oidc-cfg:
-    primary:
-      # @param secrets.oidc-cfg.<name>.name name of the OIDC configuration
-      name: ""
-      # @param secrets.oidc-cfg.<name>.issuer the OIDC issuer URL; used to discover the JWKS endpoint
-      # via <issuer>/.well-known/openid-configuration
-      # e.g. for a Gardener shoot with authentication.gardener.cloud/issuer=managed:
-      # issuer: https://discovery.ingress.<landscape>/projects/<project>/shoots/<uid>/issuer
-      issuer: ""
-      # @param secrets.oidc-cfg.<name>.audiences list of accepted audience values in the token's aud claim
-      # e.g.
-      # audiences:
-      #   - delivery-service
-      audiences: []
-      # @param secrets.oidc-cfg.<name>.role_bindings a list of mappings between user roles and the
-      # respective subjects these roles should be assigned to
-      role_bindings:
-          # @param secrets.oidc-cfg.<name>.role_bindings[].roles the name of the roles which should
-          # be assigned to the subjects
-          # options:
-          # - reader
-          # - writer
-          # - admin
-          # - <any-role-defined-via-secrets.rbac.<name>.roles[].name>
-          # e.g.
-          # roles: ["reader"]
-          # note: extensions that write artefact metadata (artefact-enumerator, bdba, cache-manager,
-          # clamav, codeql, crypto, delivery-db-backup, ghas, osid, responsibles, sast, sbom-generator,
-          # sla-violation-profiler, trivy) must be assigned "writer" (or a role with "write-all").
-          # "reader" only grants GET requests and two POST query endpoints — writes will be rejected.
-          # e.g. for Kubernetes ServiceAccount tokens (sub = "system:serviceaccount:<ns>:<sa>"):
-          # roles: ["writer"]
-        - roles: []
-          # @param secrets.oidc-cfg.<name>.role_bindings[].subjects a list of subjects which should
-          # be assigned to the defined roles
-          subjects:
-              # @param secrets.oidc-cfg.<name>.role_bindings[].subjects[].type the type of subject
-              # options:
-              # - oidc-sub: name is matched as a regex against the sub claim of the token
-            - type: ""
-              # @param secrets.oidc-cfg.<name>.role_bindings[].subjects[].name the sub claim to match.
-              # Interpreted as a Python regex (re.fullmatch), so plain values (e.g.
-              # "system:serviceaccount:odg:artefact-enumerator") match literally, while patterns like
-              # "system:serviceaccount:odg:.*" grant all SAs in the odg namespace.
               name: ""
 
   # @param secrets.ppms mapping of named PPMS credentials (name is freely selectable)

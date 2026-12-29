@@ -54,6 +54,9 @@ def resolve_github_orgs_and_teams(
     github_teams_by_hostname = collections.defaultdict(dict)
 
     for oauth_cfg in oauth_cfgs:
+        if oauth_cfg.type is not secret_mgmt.oauth_cfg.OAuthCfgTypes.GITHUB:
+            continue
+
         github_host = urllib.parse.urlparse(oauth_cfg.api_url).hostname.lower()
 
         for role_binding in oauth_cfg.role_bindings:
@@ -179,7 +182,7 @@ def iter_github_app_role_bindings(
 
 def iter_oidc_role_bindings(
     identifier: dm.OidcIdentifier,
-    oidc_cfgs: collections.abc.Iterable[secret_mgmt.oauth_cfg.OidcCfg],
+    oidc_cfgs: collections.abc.Iterable[secret_mgmt.oauth_cfg.OAuthCfg],
 ) -> collections.abc.Iterable[dm.RoleBinding]:
     for oidc_cfg in oidc_cfgs:
         if identifier.issuer != oidc_cfg.issuer:
@@ -316,7 +319,7 @@ def update_github_role_bindings(
 def update_oidc_role_bindings(
     identifiers: collections.abc.Iterable[dm.UserIdentifiers],
     role_bindings: collections.abc.Sequence[dm.RoleBinding],
-    oidc_cfgs: collections.abc.Iterable[secret_mgmt.oauth_cfg.OidcCfg],
+    oauth_cfgs: collections.abc.Iterable[secret_mgmt.oauth_cfg.OAuthCfg],
 ) -> list[dm.RoleBinding]:
     """
     Returns an updated list of `role_bindings` by removing existing role bindings which originate
@@ -326,6 +329,12 @@ def update_oidc_role_bindings(
         role_binding
         for role_binding in role_bindings
         if role_binding.origin.type is not dm.RoleBindingOriginType.OIDC
+    ]
+
+    oidc_cfgs = [
+        oauth_cfg
+        for oauth_cfg in oauth_cfgs
+        if oauth_cfg.type is secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC
     ]
 
     oidc_role_bindings = set()
@@ -389,7 +398,6 @@ def update_oauth_role_bindings(
 
 async def update_user_role_bindings(
     oauth_cfgs: collections.abc.Iterable[secret_mgmt.oauth_cfg.OAuthCfg],
-    oidc_cfgs: collections.abc.Iterable[secret_mgmt.oauth_cfg.OidcCfg],
     db_session: sqlasync.session.AsyncSession,
     github_api_lookup: collections.abc.Callable[[str], github3.github.GitHub | None],
 ):
@@ -427,7 +435,7 @@ async def update_user_role_bindings(
             role_bindings = update_oidc_role_bindings(
                 identifiers=user.identifiers,
                 role_bindings=role_bindings,
-                oidc_cfgs=oidc_cfgs,
+                oauth_cfgs=oauth_cfgs,
             )
             role_bindings = update_oauth_role_bindings(
                 identifiers=user.identifiers,
@@ -472,18 +480,12 @@ async def main():
     except secret_mgmt.SecretTypeNotFound:
         oauth_cfgs = []
 
-    try:
-        oidc_cfgs = secret_factory.oidc_cfg()
-    except secret_mgmt.SecretTypeNotFound:
-        oidc_cfgs = []
-
     github_api_lookup = lookups.github_api_lookup()
 
     db_session = await deliverydb.sqlalchemy_session_async(db_url)
     try:
         await update_user_role_bindings(
             oauth_cfgs=oauth_cfgs,
-            oidc_cfgs=oidc_cfgs,
             db_session=db_session,
             github_api_lookup=github_api_lookup,
         )

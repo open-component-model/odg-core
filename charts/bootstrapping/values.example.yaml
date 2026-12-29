@@ -152,10 +152,10 @@ secrets:
               name: ... # <username>
             - type: github-app
               name: ... # <app-name>
-  oidc-cfg: # optional; enables OIDC token authentication (e.g. Kubernetes ServiceAccount tokens)
-    primary:
+    my-oidc-provider: # optional; enables OIDC token authentication (e.g. GitHub Actions)
       name: My OIDC Provider
-      issuer: https://example.com/issuer # must use HTTPS
+      type: oidc
+      api_url: https://example.com/issuer # the token issuer (exact `iss` value); must use HTTPS
       audiences:
         - delivery-service
       role_bindings:

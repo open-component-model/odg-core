@@ -155,8 +155,6 @@ spec:
               mountPath: /secrets/github-app
             - name: oauth-cfg
               mountPath: /secrets/oauth-cfg
-            - name: oidc-cfg
-              mountPath: /secrets/oidc-cfg
             - name: rbac
               mountPath: /secrets/rbac
             - name: oci-registry
@@ -205,11 +203,6 @@ spec:
         - name: oauth-cfg
           secret:
             secretName: secret-factory-oauth-cfg
-            defaultMode: 288 # octal 0440: owner+group read-only
-            optional: true # authentication is optional
-        - name: oidc-cfg
-          secret:
-            secretName: secret-factory-oidc-cfg
             defaultMode: 288 # octal 0440: owner+group read-only
             optional: true # authentication is optional
         - name: rbac
