@@ -1200,7 +1200,7 @@ def test_find_oauth_role_bindings_matches_group():
     oauth_cfg = _make_oauth_cfg()
     oauth_cfg.role_bindings = [
         _make_oauth_role_binding(
-            subject_type=secret_mgmt.oauth_cfg.SubjectType.OAUTH_GROUP,
+            subject_type=secret_mgmt.oauth_cfg.SubjectType.GROUP,
             subject_name='devs',
             roles=['developer'],
         ),
@@ -1229,7 +1229,7 @@ def test_find_oauth_role_bindings_matches_sub():
     oauth_cfg = _make_oauth_cfg()
     oauth_cfg.role_bindings = [
         _make_oauth_role_binding(
-            subject_type=secret_mgmt.oauth_cfg.SubjectType.OAUTH_SUB,
+            subject_type=secret_mgmt.oauth_cfg.SubjectType.SUB,
             subject_name='alice',
             roles=['admin'],
         ),
@@ -1258,7 +1258,7 @@ def test_find_oauth_role_bindings_no_match_yields_nothing():
     oauth_cfg = _make_oauth_cfg()
     oauth_cfg.role_bindings = [
         _make_oauth_role_binding(
-            subject_type=secret_mgmt.oauth_cfg.SubjectType.OAUTH_GROUP,
+            subject_type=secret_mgmt.oauth_cfg.SubjectType.GROUP,
             subject_name='admins',
             roles=['admin'],
         ),

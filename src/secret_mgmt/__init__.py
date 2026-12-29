@@ -206,7 +206,7 @@ class SecretFactory:
                     secret_mgmt.oauth_cfg.RoleBinding(
                         subjects=[
                             secret_mgmt.oauth_cfg.Subject(
-                                type=secret_mgmt.oauth_cfg.SubjectType.OIDC_SUB,
+                                type=secret_mgmt.oauth_cfg.SubjectType.SUB,
                                 name=rf'system:serviceaccount:{re.escape(namespace)}:[^:]+',
                             ),
                         ],

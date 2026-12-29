@@ -736,11 +736,6 @@ class Rescore(aiohttp.web.View):
                 username=user_identifier.username,
                 github_hostname=user_identifier.hostname,
             )
-        elif isinstance(user_identifier, dm.OidcIdentifier):
-            rescoring_user = odg.model.OidcUser(
-                username=user_identifier.sub,
-                issuer=user_identifier.issuer,
-            )
         elif isinstance(user_identifier, dm.OAuthUserIdentifier):
             rescoring_user = odg.model.OAuthUser(
                 username=user_identifier.username,

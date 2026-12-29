@@ -471,18 +471,9 @@ async def find_oauth_identifier(
 
 def find_role_bindings(
     oauth_cfg: secret_mgmt.oauth_cfg.OAuthCfg,
-    user_identifier: (
-        dm.GitHubAppIdentifier | dm.GitHubUserIdentifier | dm.OidcIdentifier | dm.OAuthUserIdentifier
-    ),
+    user_identifier: dm.GitHubAppIdentifier | dm.GitHubUserIdentifier | dm.OAuthUserIdentifier,
 ) -> collections.abc.Iterable[dm.RoleBinding]:
-    if oauth_cfg.type is secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC:
-        yield from find_oidc_role_bindings(
-            oidc_cfg=oauth_cfg,
-            user_identifier=user_identifier,
-        )
-        return
-
-    elif oauth_cfg.type is secret_mgmt.oauth_cfg.OAuthCfgTypes.GITHUB:
+    if oauth_cfg.type is secret_mgmt.oauth_cfg.OAuthCfgTypes.GITHUB:
         github_api_lookup = lookups.github_api_lookup()
         github_host = urllib.parse.urlparse(oauth_cfg.api_url).hostname.lower()
 
@@ -643,7 +634,7 @@ async def _get_jwks_client(
 async def verify_oidc_token(
     token: str,
     oidc_cfg: secret_mgmt.oauth_cfg.OAuthCfg,
-) -> dm.OidcIdentifier:
+) -> dm.OAuthUserIdentifier:
     try:
         jwks_client = await _get_jwks_client(oidc_cfg=oidc_cfg)
         signing_key = await asyncio.get_running_loop().run_in_executor(
@@ -666,78 +657,38 @@ async def verify_oidc_token(
         logger.warning(f'OIDC token verification failed for {oidc_cfg.issuer=}: {e}')
         raise aiohttp.web.HTTPUnauthorized
 
-    return dm.OidcIdentifier(
-        sub=claims[oidc_cfg.username_claim],
+    return dm.OAuthUserIdentifier(
+        username=claims[oidc_cfg.username_claim],
         issuer=oidc_cfg.issuer,
         groups=claims.get(oidc_cfg.groups_claim, []),
     )
-
-
-def find_oidc_role_bindings(
-    oidc_cfg: secret_mgmt.oauth_cfg.OAuthCfg,
-    user_identifier: dm.OidcIdentifier,
-) -> collections.abc.Iterable[dm.RoleBinding]:
-    def find_oidc_subject(
-        subjects: list[secret_mgmt.oauth_cfg.Subject],
-    ) -> secret_mgmt.oauth_cfg.Subject | None:
-        for subject in subjects:
-            if subject.type is secret_mgmt.oauth_cfg.SubjectType.OIDC_GROUP:
-                if any(subject.matches(group) for group in user_identifier.groups):
-                    return subject
-
-            elif subject.type is secret_mgmt.oauth_cfg.SubjectType.OIDC_SUB:
-                if subject.matches(user_identifier.sub):
-                    return subject
-
-    for role_binding in oidc_cfg.role_bindings:
-        if not (subject := find_oidc_subject(subjects=role_binding.subjects)):
-            continue
-
-        group = None
-        username = None
-        if subject.type is secret_mgmt.oauth_cfg.SubjectType.OIDC_GROUP:
-            group = subject.name
-        elif subject.type is secret_mgmt.oauth_cfg.SubjectType.OIDC_SUB:
-            username = subject.name
-
-        yield from (
-            dm.RoleBinding(
-                name=role,
-                origin=dm.OidcRoleBindingOrigin(
-                    issuer=user_identifier.issuer,
-                    sub=username,
-                    group=group,
-                ),
-            )
-            for role in role_binding.roles
-        )
 
 
 def find_oauth_role_bindings(
     oauth_cfg: secret_mgmt.oauth_cfg.OAuthCfg,
     user_identifier: dm.OAuthUserIdentifier,
 ) -> collections.abc.Iterable[dm.RoleBinding]:
-    def find_oauth_subject(
+    def find_subject(
         subjects: list[secret_mgmt.oauth_cfg.Subject],
     ) -> secret_mgmt.oauth_cfg.Subject | None:
         for subject in subjects:
-            if subject.type is secret_mgmt.oauth_cfg.SubjectType.OAUTH_GROUP:
+            if subject.type is secret_mgmt.oauth_cfg.SubjectType.GROUP:
                 if any(subject.matches(group) for group in user_identifier.groups):
                     return subject
 
-            elif subject.type is secret_mgmt.oauth_cfg.SubjectType.OAUTH_SUB:
+            elif subject.type is secret_mgmt.oauth_cfg.SubjectType.SUB:
                 if subject.matches(user_identifier.username):
                     return subject
 
     for role_binding in oauth_cfg.role_bindings:
-        if not (subject := find_oauth_subject(subjects=role_binding.subjects)):
+        if not (subject := find_subject(subjects=role_binding.subjects)):
             continue
 
         group = None
         username = None
-        if subject.type is secret_mgmt.oauth_cfg.SubjectType.OAUTH_GROUP:
+        if subject.type is secret_mgmt.oauth_cfg.SubjectType.GROUP:
             group = subject.name
-        elif subject.type is secret_mgmt.oauth_cfg.SubjectType.OAUTH_SUB:
+        elif subject.type is secret_mgmt.oauth_cfg.SubjectType.SUB:
             username = subject.name
 
         yield from (
@@ -1225,11 +1176,14 @@ class OAuthLogin(aiohttp.web.View):
 
                 # Preserve bindings from other IdP types (e.g. MANUAL, cross-IdP); only replace
                 # bindings owned by the current IdP.
-                origin_type = dm.RoleBindingOriginType(idp_type)
+                # OIDC bindings may have been stored as either 'oidc' (legacy) or 'oauth' (current)
+                replace_types = {str(idp_type)}
+                if idp_type is secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC:
+                    replace_types.add(str(dm.RoleBindingOriginType.OAUTH))
                 preserved_bindings = [
                     rb
                     for rb in (user.role_bindings or [])
-                    if rb.get('origin', {}).get('type') != origin_type
+                    if rb.get('origin', {}).get('type') not in replace_types
                 ]
                 user.role_bindings = preserved_bindings + role_bindings
 

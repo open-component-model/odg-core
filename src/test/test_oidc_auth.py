@@ -46,7 +46,7 @@ def oidc_cfg():
             secret_mgmt.oauth_cfg.RoleBinding(
                 subjects=[
                     secret_mgmt.oauth_cfg.Subject(
-                        type=secret_mgmt.oauth_cfg.SubjectType.OIDC_SUB,
+                        type=secret_mgmt.oauth_cfg.SubjectType.SUB,
                         name=SUB,
                     ),
                 ],
@@ -261,8 +261,8 @@ async def test_verify_oidc_token_valid(rsa_key_pair, oidc_cfg, jwks_client_mock)
             oidc_cfg=oidc_cfg,
         )
 
-    assert isinstance(result, dm.OidcIdentifier)
-    assert result.sub == SUB
+    assert isinstance(result, dm.OAuthUserIdentifier)
+    assert result.username == SUB
     assert result.issuer == ISSUER
 
 
@@ -280,8 +280,8 @@ async def test_verify_oidc_token_iat_within_leeway(rsa_key_pair, oidc_cfg, jwks_
             oidc_cfg=oidc_cfg,
         )
 
-    assert isinstance(result, dm.OidcIdentifier)
-    assert result.sub == SUB
+    assert isinstance(result, dm.OAuthUserIdentifier)
+    assert result.username == SUB
     assert result.issuer == ISSUER
 
 
@@ -315,8 +315,8 @@ async def test_verify_oidc_token_exp_within_leeway(rsa_key_pair, oidc_cfg, jwks_
             oidc_cfg=oidc_cfg,
         )
 
-    assert isinstance(result, dm.OidcIdentifier)
-    assert result.sub == SUB
+    assert isinstance(result, dm.OAuthUserIdentifier)
+    assert result.username == SUB
     assert result.issuer == ISSUER
 
 
@@ -387,25 +387,25 @@ async def test_verify_oidc_token_jwks_failure(rsa_key_pair, oidc_cfg):
             )
 
 
-def test_find_oidc_role_bindings_match(oidc_cfg):
-    identifier = dm.OidcIdentifier(sub=SUB, issuer=ISSUER)
-    role_bindings = list(middleware.auth.find_oidc_role_bindings(oidc_cfg, identifier))
+def test_find_oauth_role_bindings_match(oidc_cfg):
+    identifier = dm.OAuthUserIdentifier(username=SUB, issuer=ISSUER)
+    role_bindings = list(middleware.auth.find_oauth_role_bindings(oidc_cfg, identifier))
 
     assert len(role_bindings) == 1
     assert role_bindings[0].name == 'reader'
 
 
-def test_find_oidc_role_bindings_no_match(oidc_cfg):
-    identifier = dm.OidcIdentifier(
-        sub='system:serviceaccount:other:other-sa',
+def test_find_oauth_role_bindings_no_match(oidc_cfg):
+    identifier = dm.OAuthUserIdentifier(
+        username='system:serviceaccount:other:other-sa',
         issuer=ISSUER,
     )
-    role_bindings = list(middleware.auth.find_oidc_role_bindings(oidc_cfg, identifier))
+    role_bindings = list(middleware.auth.find_oauth_role_bindings(oidc_cfg, identifier))
 
     assert role_bindings == []
 
 
-def test_find_oidc_role_bindings_regex_match():
+def test_find_oauth_role_bindings_regex_match():
     cfg = secret_mgmt.oauth_cfg.OAuthCfg(
         name='test',
         type=secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
@@ -415,7 +415,7 @@ def test_find_oidc_role_bindings_regex_match():
             secret_mgmt.oauth_cfg.RoleBinding(
                 subjects=[
                     secret_mgmt.oauth_cfg.Subject(
-                        type=secret_mgmt.oauth_cfg.SubjectType.OIDC_SUB,
+                        type=secret_mgmt.oauth_cfg.SubjectType.SUB,
                         name='system:serviceaccount:default:.*',
                     ),
                 ],
@@ -423,8 +423,8 @@ def test_find_oidc_role_bindings_regex_match():
             ),
         ],
     )
-    identifier = dm.OidcIdentifier(sub=SUB, issuer=ISSUER)
-    role_bindings = list(middleware.auth.find_oidc_role_bindings(cfg, identifier))
+    identifier = dm.OAuthUserIdentifier(username=SUB, issuer=ISSUER)
+    role_bindings = list(middleware.auth.find_oauth_role_bindings(cfg, identifier))
 
     assert len(role_bindings) == 1
 
@@ -522,12 +522,12 @@ def test_deserialised_identifier_oidc():
 
     result = user_identifiers.deserialised_identifier
 
-    assert isinstance(result, dm.OidcIdentifier)
-    assert result.sub == SUB
+    assert isinstance(result, dm.OAuthUserIdentifier)
+    assert result.username == SUB
     assert result.issuer == ISSUER
 
 
-def test_find_oidc_role_bindings_group_match():
+def test_find_oauth_role_bindings_group_match():
     cfg = secret_mgmt.oauth_cfg.OAuthCfg(
         name='test',
         type=secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
@@ -537,7 +537,7 @@ def test_find_oidc_role_bindings_group_match():
             secret_mgmt.oauth_cfg.RoleBinding(
                 subjects=[
                     secret_mgmt.oauth_cfg.Subject(
-                        type=secret_mgmt.oauth_cfg.SubjectType.OIDC_GROUP,
+                        type=secret_mgmt.oauth_cfg.SubjectType.GROUP,
                         name='my-team',
                     ),
                 ],
@@ -545,15 +545,19 @@ def test_find_oidc_role_bindings_group_match():
             ),
         ],
     )
-    identifier = dm.OidcIdentifier(sub=SUB, issuer=ISSUER, groups=['my-team', 'other-team'])
-    role_bindings = list(middleware.auth.find_oidc_role_bindings(cfg, identifier))
+    identifier = dm.OAuthUserIdentifier(
+        username=SUB,
+        issuer=ISSUER,
+        groups=['my-team', 'other-team'],
+    )
+    role_bindings = list(middleware.auth.find_oauth_role_bindings(cfg, identifier))
 
     assert len(role_bindings) == 1
     assert role_bindings[0].name == 'writer'
     assert role_bindings[0].origin.group == 'my-team'
 
 
-def test_find_oidc_role_bindings_group_no_match():
+def test_find_oauth_role_bindings_group_no_match():
     cfg = secret_mgmt.oauth_cfg.OAuthCfg(
         name='test',
         type=secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
@@ -563,7 +567,7 @@ def test_find_oidc_role_bindings_group_no_match():
             secret_mgmt.oauth_cfg.RoleBinding(
                 subjects=[
                     secret_mgmt.oauth_cfg.Subject(
-                        type=secret_mgmt.oauth_cfg.SubjectType.OIDC_GROUP,
+                        type=secret_mgmt.oauth_cfg.SubjectType.GROUP,
                         name='my-team',
                     ),
                 ],
@@ -571,8 +575,8 @@ def test_find_oidc_role_bindings_group_no_match():
             ),
         ],
     )
-    identifier = dm.OidcIdentifier(sub=SUB, issuer=ISSUER, groups=['other-team'])
-    role_bindings = list(middleware.auth.find_oidc_role_bindings(cfg, identifier))
+    identifier = dm.OAuthUserIdentifier(username=SUB, issuer=ISSUER, groups=['other-team'])
+    role_bindings = list(middleware.auth.find_oauth_role_bindings(cfg, identifier))
 
     assert role_bindings == []
 
@@ -665,7 +669,7 @@ async def test_verify_oidc_token_custom_username_claim(rsa_key_pair, jwks_client
     ):
         result = await middleware.auth.verify_oidc_token(token=token, oidc_cfg=cfg)
 
-    assert result.sub == 'user@example.com'
+    assert result.username == 'user@example.com'
 
 
 @pytest.mark.asyncio

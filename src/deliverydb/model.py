@@ -134,18 +134,6 @@ class GitHubRoleBindingOrigin(RoleBindingOrigin):
 
 
 @dataclasses.dataclass(kw_only=True)
-class OidcRoleBindingOrigin(RoleBindingOrigin):
-    type: RoleBindingOriginType = RoleBindingOriginType.OIDC
-    issuer: str
-    sub: str
-    group: str | None = None
-
-    @property
-    def key(self) -> str:
-        return f'{self.type}|{self.issuer}|{self.sub}|{self.group}'
-
-
-@dataclasses.dataclass(kw_only=True)
 class OAuthRoleBindingOrigin(RoleBindingOrigin):
     type: RoleBindingOriginType = RoleBindingOriginType.OAUTH
     issuer: str
@@ -160,9 +148,7 @@ class OAuthRoleBindingOrigin(RoleBindingOrigin):
 @dataclasses.dataclass
 class RoleBinding:
     name: str
-    origin: (
-        GitHubRoleBindingOrigin | OidcRoleBindingOrigin | OAuthRoleBindingOrigin | RoleBindingOrigin
-    )
+    origin: GitHubRoleBindingOrigin | OAuthRoleBindingOrigin | RoleBindingOrigin
 
     @property
     def key(self) -> str:
@@ -233,7 +219,7 @@ class GitHubUserIdentifier(UserIdentifier):
 @dataclasses.dataclass
 class OAuthUserIdentifier(UserIdentifier):
     issuer: str
-    groups: list[str]
+    groups: list[str] = dataclasses.field(default_factory=list)
 
     @property
     def normalised(self) -> str:
@@ -250,17 +236,6 @@ class GitHubAppIdentifier(Identifier):
         return f'app_name:{self.app_name}_hostname:{self.hostname}'
 
 
-@dataclasses.dataclass
-class OidcIdentifier(Identifier):
-    sub: str
-    issuer: str
-    groups: list[str] = dataclasses.field(default_factory=list)
-
-    @property
-    def normalised(self) -> str:
-        return f'sub:{self.sub}_issuer:{self.issuer}'
-
-
 class UserIdentifiers(Base):
     __tablename__ = 'user_identifiers'
 
@@ -273,13 +248,7 @@ class UserIdentifiers(Base):
     @property
     def deserialised_identifier(
         self,
-    ) -> (
-        GitHubAppIdentifier
-        | GitHubUserIdentifier
-        | OidcIdentifier
-        | OAuthUserIdentifier
-        | UserIdentifier
-    ):
+    ) -> GitHubAppIdentifier | GitHubUserIdentifier | OAuthUserIdentifier | UserIdentifier:
         idp_type = secret_mgmt.oauth_cfg.OAuthCfgTypes(self.type)
 
         if idp_type is secret_mgmt.oauth_cfg.OAuthCfgTypes.GITHUB:
@@ -293,16 +262,17 @@ class UserIdentifiers(Base):
                 data=self.identifier,
             )
 
-        if idp_type is secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC:
-            return dacite.from_dict(
-                data_class=OidcIdentifier,
-                data=self.identifier,
-            )
-
-        if idp_type is secret_mgmt.oauth_cfg.OAuthCfgTypes.OAUTH:
+        if idp_type in (
+            secret_mgmt.oauth_cfg.OAuthCfgTypes.OAUTH,
+            secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
+        ):
+            identifier = self.identifier
+            # backward compat: old OIDC rows stored the identifier field as 'sub'
+            if 'sub' in identifier and 'username' not in identifier:
+                identifier = {**identifier, 'username': identifier['sub']}
             return dacite.from_dict(
                 data_class=OAuthUserIdentifier,
-                data=self.identifier,
+                data=identifier,
             )
 
         return dacite.from_dict(

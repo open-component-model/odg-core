@@ -18,10 +18,8 @@ class SubjectType(enum.StrEnum):
     GITHUB_USER = 'github-user'
     GITHUB_ORG = 'github-org'
     GITHUB_TEAM = 'github-team'
-    OAUTH_GROUP = 'oauth-group'
-    OAUTH_SUB = 'oauth-sub'
-    OIDC_GROUP = 'oidc-group'
-    OIDC_SUB = 'oidc-sub'
+    GROUP = 'group'
+    SUB = 'sub'
 
 
 @dataclasses.dataclass

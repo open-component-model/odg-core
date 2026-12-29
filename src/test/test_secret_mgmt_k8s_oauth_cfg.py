@@ -57,7 +57,7 @@ def test_injects_cfg_from_token(sa_dir: pathlib.Path):
     (role_binding,) = cfg.role_bindings
     assert role_binding.roles == ['writer']
     (subject,) = role_binding.subjects
-    assert subject.type is secret_mgmt.oauth_cfg.SubjectType.OIDC_SUB
+    assert subject.type is secret_mgmt.oauth_cfg.SubjectType.SUB
 
 
 @pytest.mark.parametrize(
@@ -138,9 +138,9 @@ def _iter_role_names(
 ) -> list[str]:
     return [
         role_binding.name
-        for role_binding in access_manager_extension.iter_oidc_role_bindings(
-            identifier=dm.OidcIdentifier(sub=sub, issuer=ISSUER),
-            oidc_cfgs=oauth_cfgs,
+        for role_binding in access_manager_extension.iter_oauth_role_bindings(
+            identifier=dm.OAuthUserIdentifier(username=sub, issuer=ISSUER),
+            oauth_cfgs=oauth_cfgs,
         )
     ]
 

@@ -180,50 +180,6 @@ def iter_github_app_role_bindings(
             )
 
 
-def iter_oidc_role_bindings(
-    identifier: dm.OidcIdentifier,
-    oidc_cfgs: collections.abc.Iterable[secret_mgmt.oauth_cfg.OAuthCfg],
-) -> collections.abc.Iterable[dm.RoleBinding]:
-    for oidc_cfg in oidc_cfgs:
-        if identifier.issuer != oidc_cfg.issuer:
-            continue
-
-        def find_oidc_subject(
-            subjects: list[secret_mgmt.oauth_cfg.Subject],
-        ) -> secret_mgmt.oauth_cfg.Subject | None:
-            for subject in subjects:
-                if subject.type is secret_mgmt.oauth_cfg.SubjectType.OIDC_GROUP:
-                    if any(subject.matches(group) for group in identifier.groups):
-                        return subject
-
-                elif subject.type is secret_mgmt.oauth_cfg.SubjectType.OIDC_SUB:
-                    if subject.matches(identifier.sub):
-                        return subject
-
-        for role_binding in oidc_cfg.role_bindings:
-            if not (subject := find_oidc_subject(subjects=role_binding.subjects)):
-                continue
-
-            group = None
-            username = None
-            if subject.type is secret_mgmt.oauth_cfg.SubjectType.OIDC_GROUP:
-                group = subject.name
-            if subject.type is secret_mgmt.oauth_cfg.SubjectType.OIDC_SUB:
-                username = subject.name
-
-            yield from (
-                dm.RoleBinding(
-                    name=role,
-                    origin=dm.OidcRoleBindingOrigin(
-                        issuer=identifier.issuer,
-                        sub=username,
-                        group=group,
-                    ),
-                )
-                for role in role_binding.roles
-            )
-
-
 def iter_oauth_role_bindings(
     identifier: dm.OAuthUserIdentifier,
     oauth_cfgs: collections.abc.Iterable[secret_mgmt.oauth_cfg.OAuthCfg],
@@ -238,27 +194,27 @@ def iter_oauth_role_bindings(
         if identifier.issuer != expected_issuer:
             continue
 
-        def find_oauth_subject(
+        def find_subject(
             subjects: list[secret_mgmt.oauth_cfg.Subject],
         ) -> secret_mgmt.oauth_cfg.Subject | None:
             for subject in subjects:
-                if subject.type is secret_mgmt.oauth_cfg.SubjectType.OAUTH_GROUP:
+                if subject.type is secret_mgmt.oauth_cfg.SubjectType.GROUP:
                     if any(subject.matches(group) for group in identifier.groups):
                         return subject
 
-                elif subject.type is secret_mgmt.oauth_cfg.SubjectType.OAUTH_SUB:
+                elif subject.type is secret_mgmt.oauth_cfg.SubjectType.SUB:
                     if subject.matches(identifier.username):
                         return subject
 
         for role_binding in oauth_cfg.role_bindings:
-            if not (subject := find_oauth_subject(subjects=role_binding.subjects)):
+            if not (subject := find_subject(subjects=role_binding.subjects)):
                 continue
 
             group = None
             username = None
-            if subject.type is secret_mgmt.oauth_cfg.SubjectType.OAUTH_GROUP:
+            if subject.type is secret_mgmt.oauth_cfg.SubjectType.GROUP:
                 group = subject.name
-            elif subject.type is secret_mgmt.oauth_cfg.SubjectType.OAUTH_SUB:
+            elif subject.type is secret_mgmt.oauth_cfg.SubjectType.SUB:
                 username = subject.name
 
             yield from (
@@ -328,48 +284,6 @@ def update_github_role_bindings(
     return role_bindings
 
 
-def update_oidc_role_bindings(
-    identifiers: collections.abc.Iterable[dm.UserIdentifiers],
-    role_bindings: collections.abc.Sequence[dm.RoleBinding],
-    oauth_cfgs: collections.abc.Iterable[secret_mgmt.oauth_cfg.OAuthCfg],
-) -> list[dm.RoleBinding]:
-    """
-    Returns an updated list of `role_bindings` by removing existing role bindings which originate
-    from OIDC and adding new role bindings based on the current OIDC configuration.
-    """
-    role_bindings = [
-        role_binding
-        for role_binding in role_bindings
-        if role_binding.origin.type is not dm.RoleBindingOriginType.OIDC
-    ]
-
-    oidc_cfgs = [
-        oauth_cfg
-        for oauth_cfg in oauth_cfgs
-        if oauth_cfg.type is secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC
-    ]
-
-    oidc_role_bindings = set()
-
-    for identifier in identifiers:
-        if identifier.type != secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC:
-            continue
-
-        identifier = identifier.deserialised_identifier
-
-        if isinstance(identifier, dm.OidcIdentifier):
-            oidc_role_bindings.update(
-                iter_oidc_role_bindings(
-                    identifier=identifier,
-                    oidc_cfgs=oidc_cfgs,
-                ),
-            )
-
-    role_bindings.extend(oidc_role_bindings)
-
-    return role_bindings
-
-
 def update_oauth_role_bindings(
     identifiers: collections.abc.Iterable[dm.UserIdentifiers],
     role_bindings: collections.abc.Sequence[dm.RoleBinding],
@@ -378,32 +292,43 @@ def update_oauth_role_bindings(
     role_bindings = [
         role_binding
         for role_binding in role_bindings
-        if role_binding.origin.type is not dm.RoleBindingOriginType.OAUTH
+        if role_binding.origin.type
+        not in (
+            dm.RoleBindingOriginType.OAUTH,
+            dm.RoleBindingOriginType.OIDC,
+        )
     ]
 
-    filtered_oauth_cfgs = [
+    filtered_cfgs = [
         oauth_cfg
         for oauth_cfg in oauth_cfgs
-        if oauth_cfg.type is secret_mgmt.oauth_cfg.OAuthCfgTypes.OAUTH
+        if oauth_cfg.type
+        in (
+            secret_mgmt.oauth_cfg.OAuthCfgTypes.OAUTH,
+            secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
+        )
     ]
 
-    oauth_role_bindings = set()
+    new_role_bindings = set()
 
     for identifier in identifiers:
-        if identifier.type != secret_mgmt.oauth_cfg.OAuthCfgTypes.OAUTH:
+        if identifier.type not in (
+            secret_mgmt.oauth_cfg.OAuthCfgTypes.OAUTH,
+            secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
+        ):
             continue
 
-        identifier = identifier.deserialised_identifier
+        deserialised_identifier = identifier.deserialised_identifier
 
-        if isinstance(identifier, dm.OAuthUserIdentifier):
-            oauth_role_bindings.update(
+        if isinstance(deserialised_identifier, dm.OAuthUserIdentifier):
+            new_role_bindings.update(
                 iter_oauth_role_bindings(
-                    identifier=identifier,
-                    oauth_cfgs=filtered_oauth_cfgs,
+                    identifier=deserialised_identifier,
+                    oauth_cfgs=filtered_cfgs,
                 ),
             )
 
-    role_bindings.extend(oauth_role_bindings)
+    role_bindings.extend(new_role_bindings)
 
     return role_bindings
 
@@ -443,11 +368,6 @@ async def update_user_role_bindings(
                 oauth_cfgs=oauth_cfgs,
                 github_orgs_by_hostname=github_orgs_by_hostname,
                 github_teams_by_hostname=github_teams_by_hostname,
-            )
-            role_bindings = update_oidc_role_bindings(
-                identifiers=user.identifiers,
-                role_bindings=role_bindings,
-                oauth_cfgs=oauth_cfgs,
             )
             role_bindings = update_oauth_role_bindings(
                 identifiers=user.identifiers,
