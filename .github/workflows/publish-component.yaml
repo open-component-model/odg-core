@@ -46,7 +46,7 @@ jobs:
           persist-credentials: false
       - name: Install OCM CLI
         id: ocm
-        uses: open-component-model/ocm-setup-action@585a852942b7fb3a1171c02eeb2d24e8deace9e6 # v2.0.0
+        uses: open-component-model/ocm-setup-action@2db20af411ba3c673a80be0920522cf89a8a02b3 # v2.1.0
       - name: Compute OCI refs
         env:
           VERSION: ${{ inputs.version }}
