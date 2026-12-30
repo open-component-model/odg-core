@@ -7,6 +7,7 @@ import traceback
 
 import aiohttp.web
 import dacite
+import sqlalchemy
 import sqlalchemy.exc
 import sqlalchemy.ext.asyncio as sqlasync
 import structlog
@@ -87,32 +88,27 @@ async def find_cached_value(
     db_session: sqlasync.session.AsyncSession,
     id: str,
 ) -> bytes | None:
-    if not (cache_entry := await db_session.get(dm.DBCache, id)):
+    # select only the required columns (no ORM entity): cache hits neither write nor take row locks
+    row = (
+        await db_session.execute(
+            sqlalchemy.select(dm.DBCache.value, dm.DBCache.delete_after).where(dm.DBCache.id == id),
+        )
+    ).one_or_none()
+
+    if not row:
         return None
 
     now = datetime.datetime.now(datetime.timezone.utc)
 
     # explicitly cast timezone to UTC to also support sqlite usage since it drops the timezone
     # information and always casts to UTC internally
-    if cache_entry.delete_after and now > cache_entry.delete_after.astimezone(datetime.timezone.utc):
+    if row.delete_after and now > row.delete_after.astimezone(datetime.timezone.utc):
         # cache entry is already stale -> don't used it
         # TODO: return stale entry already to client and calculate new value in the background and
         # update client once new value is available
         return None
 
-    value = cache_entry.value
-
-    try:
-        cache_entry.last_read = now
-        cache_entry.read_count = cache_entry.read_count + 1
-        await db_session.commit()
-    except Exception:
-        stacktrace = traceback.format_exc()
-        logger.error(stacktrace)
-
-        await db_session.rollback()
-
-    return value
+    return row.value
 
 
 def dbcached_function(

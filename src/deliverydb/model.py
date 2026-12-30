@@ -83,8 +83,6 @@ class DBCache(Base):
     delete_after = sa.Column(sa.DateTime(timezone=True))
     keep_until = sa.Column(sa.DateTime(timezone=True))
 
-    last_read = sa.Column(sa.DateTime(timezone=True))
-    read_count = sa.Column(sa.Integer, default=0)
     revision = sa.Column(sa.Integer, default=0)
     costs = sa.Column(sa.Integer)
 

@@ -594,8 +594,6 @@ class CachePruningWeights:
     last_update_weight: float = 0
     delete_after_weight: float = 0
     keep_until_weight: float = 0
-    last_read_weight: float = 0
-    read_count_weight: float = 0
     revision_weight: float = 0
     costs_weight: float = 0
     size_weight: float = 0
@@ -604,11 +602,9 @@ class CachePruningWeights:
     def default() -> typing.Self:
         return CachePruningWeights(
             creation_date_weight=0,
-            last_update_weight=0,
+            last_update_weight=-1,  # long time no update -> delete
             delete_after_weight=-1.5,  # deletion (i.e. stale) flag -> delete
             keep_until_weight=-1,  # keep until has passed -> delete
-            last_read_weight=-1,  # long time no read -> delete
-            read_count_weight=10,  # has many reads -> rather not delete
             revision_weight=0,
             costs_weight=10,  # is expensive to re-calculate -> rather not delete
             size_weight=0,

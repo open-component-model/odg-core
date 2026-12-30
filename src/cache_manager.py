@@ -93,8 +93,6 @@ async def prune_cache(
         + interval_min(dm.DBCache.last_update) * cfg.cache_pruning_weights.last_update_weight
         + interval_min(dm.DBCache.delete_after) * cfg.cache_pruning_weights.delete_after_weight
         + interval_min(dm.DBCache.keep_until) * cfg.cache_pruning_weights.keep_until_weight
-        + interval_min(dm.DBCache.last_read) * cfg.cache_pruning_weights.last_read_weight
-        + dm.DBCache.read_count * cfg.cache_pruning_weights.read_count_weight
         + dm.DBCache.revision * cfg.cache_pruning_weights.revision_weight
         + dm.DBCache.costs * cfg.cache_pruning_weights.costs_weight
         + dm.DBCache.size * cfg.cache_pruning_weights.size_weight,
