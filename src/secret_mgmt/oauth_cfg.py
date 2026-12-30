@@ -18,9 +18,8 @@ class SubjectType(enum.StrEnum):
     GITHUB_USER = 'github-user'
     GITHUB_ORG = 'github-org'
     GITHUB_TEAM = 'github-team'
-    OAUTH_GROUP = 'oauth-group'
-    OAUTH_SUB = 'oauth-sub'
-    OIDC_SUB = 'oidc-sub'
+    GROUP = 'group'
+    SUB = 'sub'
 
 
 @dataclasses.dataclass
@@ -40,24 +39,57 @@ class RoleBinding:
 
 @dataclasses.dataclass
 class OAuthCfg:
+    """
+    `type` determines semantics and required fields:
+    - `github` / `oauth`: interactive login; `client_id` and `client_secret` are required
+    - `oidc`: machine-to-machine login with RS256-signed JWTs; `api_url` is the token issuer
+      (compared verbatim against the `iss` claim, must use HTTPS) and `audiences` is required
+    """
+
     name: str
     api_url: str
-    client_id: str
-    client_secret: str = dataclasses.field(repr=False)
+    client_id: str | None = None  # github/oauth only
+    client_secret: str | None = dataclasses.field(default=None, repr=False)  # github/oauth only
     role_bindings: list[RoleBinding] = dataclasses.field(default_factory=list)
     well_known_url: str | None = None
-    username_claim: str = 'sub'
-    groups_claim: str = 'groups'
-    scope: str = 'openid'
+    username_claim: str = 'sub'  # oauth/oidc only
+    groups_claim: str = 'groups'  # oauth/oidc only
+    scope: str = 'openid'  # github/oauth only
+    audiences: list[str] = dataclasses.field(default_factory=list)  # oidc only
+    ca_bundle: str | None = None  # oidc only: path to PEM CA bundle for issuer endpoints
+    bearer_token_path: str | None = None  # oidc only: token for authenticated discovery (K8s)
     type: OAuthCfgTypes = OAuthCfgTypes.OAUTH
 
     def __post_init__(self):
         if not self.well_known_url:
             self.well_known_url = util.urljoin(self.api_url, '.well-known/openid-configuration')
 
+        if self.type is OAuthCfgTypes.OIDC:
+            if not self.api_url.startswith('https://'):
+                raise ValueError(
+                    f'oidc OAuthCfg api_url (issuer) must use HTTPS, got: {self.api_url!r}',
+                )
+            if not self.well_known_url.startswith('https://'):
+                raise ValueError(
+                    f'oidc OAuthCfg well_known_url must use HTTPS, got: {self.well_known_url!r}',
+                )
+            if not self.audiences:
+                raise ValueError(f'oidc OAuthCfg {self.name!r} requires at least one audience')
+        elif self.client_id is None or self.client_secret is None:
+            raise ValueError(
+                f'{self.type} OAuthCfg {self.name!r} requires client_id and client_secret',
+            )
+
     @property
     def normalised_domain(self) -> str:
         return util.normalise_url_to_second_and_tld(self.api_url)
+
+    @property
+    def issuer(self) -> str:
+        """
+        Issuer of OIDC tokens (type `oidc`); compared verbatim against the token's `iss` claim.
+        """
+        return self.api_url
 
     @property
     def authorization_url(self) -> str | None:
@@ -85,23 +117,3 @@ class OAuthCfg:
         if self.type is OAuthCfgTypes.GITHUB:
             return util.urljoin(self.api_url, 'user')
         return None
-
-
-@dataclasses.dataclass
-class OidcCfg:
-    name: str
-    issuer: str
-    audiences: list[str]
-    role_bindings: list[RoleBinding] = dataclasses.field(default_factory=list)
-    ca_bundle: str | None = None  # path to PEM CA bundle for TLS verification of issuer endpoints
-    bearer_token_path: str | None = (
-        None  # path to bearer token for authenticated discovery (K8s API server)
-    )
-
-    def __post_init__(self):
-        if not self.issuer.startswith('https://'):
-            raise ValueError(f'OidcCfg issuer must use HTTPS, got: {self.issuer!r}')
-
-    @property
-    def oidc_cfg_url(self) -> str:
-        return f'{self.issuer}/.well-known/openid-configuration'

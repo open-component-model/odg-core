@@ -76,10 +76,6 @@ def default_secret_type_to_class(secret_type: str) -> object:
             import secret_mgmt.oauth_cfg
 
             return secret_mgmt.oauth_cfg.OAuthCfg
-        case 'oidc-cfg':
-            import secret_mgmt.oauth_cfg
-
-            return secret_mgmt.oauth_cfg.OidcCfg
         case 'oci-registry':
             import secret_mgmt.oci_registry
 
@@ -177,6 +173,11 @@ class SecretFactory:
         self._inject_k8s_oidc_cfg()
 
     def _inject_k8s_oidc_cfg(self):
+        """
+        Injects an `oauth-cfg` element `k8s-cluster` of type `oidc`, trusting service account tokens
+        of the own namespace, if running in-cluster. An explicitly configured `oauth-cfg` element of
+        the same name takes precedence.
+        """
         token_path = _K8S_SA_DIR / 'token'
         if not token_path.exists():
             logger.info('no k8s service account token found, skipping default oidc-cfg injection')
@@ -193,9 +194,10 @@ class SecretFactory:
             )['iss']
             namespace = (_K8S_SA_DIR / 'namespace').read_text().strip()
 
-            k8s_cfg = secret_mgmt.oauth_cfg.OidcCfg(
+            k8s_cfg = secret_mgmt.oauth_cfg.OAuthCfg(
+                type=secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
                 name='k8s-cluster',
-                issuer=issuer,
+                api_url=issuer,
                 audiences=['odg-delivery-service'],
                 # namespace is the effective trust boundary: anyone able to create pods here can
                 # mount any SA of this namespace; the audience restricts to explicitly projected
@@ -204,7 +206,7 @@ class SecretFactory:
                     secret_mgmt.oauth_cfg.RoleBinding(
                         subjects=[
                             secret_mgmt.oauth_cfg.Subject(
-                                type=secret_mgmt.oauth_cfg.SubjectType.OIDC_SUB,
+                                type=secret_mgmt.oauth_cfg.SubjectType.SUB,
                                 name=rf'system:serviceaccount:{re.escape(namespace)}:[^:]+',
                             ),
                         ],
@@ -222,7 +224,7 @@ class SecretFactory:
             )
             return
 
-        self._secrets_dict.setdefault('oidc-cfg', {}).setdefault('k8s-cluster', k8s_cfg)
+        self._secrets_dict.setdefault('oauth-cfg', {}).setdefault('k8s-cluster', k8s_cfg)
 
     def __dir__(self):
         # prepend factory methods (improve REPL-shell experience)

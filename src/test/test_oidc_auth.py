@@ -1,4 +1,5 @@
 import datetime
+import hashlib
 import unittest.mock
 
 import aiohttp.web
@@ -11,6 +12,7 @@ import pytest
 import deliverydb.model as dm
 import middleware.auth
 import secret_mgmt.oauth_cfg
+import util
 
 ISSUER = 'https://example.com/issuer'
 JWKS_URI = 'https://example.com/issuer/jwks'
@@ -37,15 +39,16 @@ def rsa_key_pair():
 
 @pytest.fixture()
 def oidc_cfg():
-    return secret_mgmt.oauth_cfg.OidcCfg(
+    return secret_mgmt.oauth_cfg.OAuthCfg(
         name='test',
-        issuer=ISSUER,
+        type=secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
+        api_url=ISSUER,
         audiences=[AUDIENCE],
         role_bindings=[
             secret_mgmt.oauth_cfg.RoleBinding(
                 subjects=[
                     secret_mgmt.oauth_cfg.Subject(
-                        type=secret_mgmt.oauth_cfg.SubjectType.OIDC_SUB,
+                        type=secret_mgmt.oauth_cfg.SubjectType.SUB,
                         name=SUB,
                     ),
                 ],
@@ -153,11 +156,12 @@ async def test_get_jwks_client_rejects_redirect(oidc_cfg):
             await middleware.auth._get_jwks_client(oidc_cfg=oidc_cfg)
 
 
-def test_oidc_cfg_rejects_http_issuer():
+def test_oidc_oauth_cfg_rejects_http_issuer():
     with pytest.raises(ValueError, match='must use HTTPS'):
-        secret_mgmt.oauth_cfg.OidcCfg(
+        secret_mgmt.oauth_cfg.OAuthCfg(
             name='test',
-            issuer='http://example.com/issuer',
+            type=secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
+            api_url='http://example.com/issuer',
             audiences=[AUDIENCE],
         )
 
@@ -203,7 +207,7 @@ async def test_get_jwks_client_fetches_discovery_and_jwks_uri(oidc_cfg):
 
     session_cls.assert_called_once_with(headers={})
     session_mock.get.assert_called_once_with(
-        oidc_cfg.oidc_cfg_url,
+        oidc_cfg.well_known_url,
         timeout=unittest.mock.ANY,
         allow_redirects=False,
         ssl=None,
@@ -259,8 +263,8 @@ async def test_verify_oidc_token_valid(rsa_key_pair, oidc_cfg, jwks_client_mock)
             oidc_cfg=oidc_cfg,
         )
 
-    assert isinstance(result, dm.OidcIdentifier)
-    assert result.sub == SUB
+    assert isinstance(result, dm.OAuthUserIdentifier)
+    assert result.username == SUB
     assert result.issuer == ISSUER
 
 
@@ -278,8 +282,8 @@ async def test_verify_oidc_token_iat_within_leeway(rsa_key_pair, oidc_cfg, jwks_
             oidc_cfg=oidc_cfg,
         )
 
-    assert isinstance(result, dm.OidcIdentifier)
-    assert result.sub == SUB
+    assert isinstance(result, dm.OAuthUserIdentifier)
+    assert result.username == SUB
     assert result.issuer == ISSUER
 
 
@@ -313,8 +317,8 @@ async def test_verify_oidc_token_exp_within_leeway(rsa_key_pair, oidc_cfg, jwks_
             oidc_cfg=oidc_cfg,
         )
 
-    assert isinstance(result, dm.OidcIdentifier)
-    assert result.sub == SUB
+    assert isinstance(result, dm.OAuthUserIdentifier)
+    assert result.username == SUB
     assert result.issuer == ISSUER
 
 
@@ -385,34 +389,35 @@ async def test_verify_oidc_token_jwks_failure(rsa_key_pair, oidc_cfg):
             )
 
 
-def test_find_oidc_role_bindings_match(oidc_cfg):
-    identifier = dm.OidcIdentifier(sub=SUB, issuer=ISSUER)
-    role_bindings = list(middleware.auth.find_oidc_role_bindings(oidc_cfg, identifier))
+def test_find_oauth_role_bindings_match(oidc_cfg):
+    identifier = dm.OAuthUserIdentifier(username=SUB, issuer=ISSUER)
+    role_bindings = list(middleware.auth.find_oauth_role_bindings(oidc_cfg, identifier))
 
     assert len(role_bindings) == 1
     assert role_bindings[0].name == 'reader'
 
 
-def test_find_oidc_role_bindings_no_match(oidc_cfg):
-    identifier = dm.OidcIdentifier(
-        sub='system:serviceaccount:other:other-sa',
+def test_find_oauth_role_bindings_no_match(oidc_cfg):
+    identifier = dm.OAuthUserIdentifier(
+        username='system:serviceaccount:other:other-sa',
         issuer=ISSUER,
     )
-    role_bindings = list(middleware.auth.find_oidc_role_bindings(oidc_cfg, identifier))
+    role_bindings = list(middleware.auth.find_oauth_role_bindings(oidc_cfg, identifier))
 
     assert role_bindings == []
 
 
-def test_find_oidc_role_bindings_regex_match():
-    cfg = secret_mgmt.oauth_cfg.OidcCfg(
+def test_find_oauth_role_bindings_regex_match():
+    cfg = secret_mgmt.oauth_cfg.OAuthCfg(
         name='test',
-        issuer=ISSUER,
+        type=secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
+        api_url=ISSUER,
         audiences=[AUDIENCE],
         role_bindings=[
             secret_mgmt.oauth_cfg.RoleBinding(
                 subjects=[
                     secret_mgmt.oauth_cfg.Subject(
-                        type=secret_mgmt.oauth_cfg.SubjectType.OIDC_SUB,
+                        type=secret_mgmt.oauth_cfg.SubjectType.SUB,
                         name='system:serviceaccount:default:.*',
                     ),
                 ],
@@ -420,8 +425,8 @@ def test_find_oidc_role_bindings_regex_match():
             ),
         ],
     )
-    identifier = dm.OidcIdentifier(sub=SUB, issuer=ISSUER)
-    role_bindings = list(middleware.auth.find_oidc_role_bindings(cfg, identifier))
+    identifier = dm.OAuthUserIdentifier(username=SUB, issuer=ISSUER)
+    role_bindings = list(middleware.auth.find_oauth_role_bindings(cfg, identifier))
 
     assert len(role_bindings) == 1
 
@@ -519,6 +524,332 @@ def test_deserialised_identifier_oidc():
 
     result = user_identifiers.deserialised_identifier
 
-    assert isinstance(result, dm.OidcIdentifier)
-    assert result.sub == SUB
+    assert isinstance(result, dm.OAuthUserIdentifier)
+    assert result.username == SUB
     assert result.issuer == ISSUER
+
+
+def test_find_oauth_role_bindings_group_match():
+    cfg = secret_mgmt.oauth_cfg.OAuthCfg(
+        name='test',
+        type=secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
+        api_url=ISSUER,
+        audiences=[AUDIENCE],
+        role_bindings=[
+            secret_mgmt.oauth_cfg.RoleBinding(
+                subjects=[
+                    secret_mgmt.oauth_cfg.Subject(
+                        type=secret_mgmt.oauth_cfg.SubjectType.GROUP,
+                        name='my-team',
+                    ),
+                ],
+                roles=['writer'],
+            ),
+        ],
+    )
+    identifier = dm.OAuthUserIdentifier(
+        username=SUB,
+        issuer=ISSUER,
+        groups=['my-team', 'other-team'],
+    )
+    role_bindings = list(middleware.auth.find_oauth_role_bindings(cfg, identifier))
+
+    assert len(role_bindings) == 1
+    assert role_bindings[0].name == 'writer'
+    assert role_bindings[0].origin.group == 'my-team'
+
+
+def test_find_oauth_role_bindings_group_no_match():
+    cfg = secret_mgmt.oauth_cfg.OAuthCfg(
+        name='test',
+        type=secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
+        api_url=ISSUER,
+        audiences=[AUDIENCE],
+        role_bindings=[
+            secret_mgmt.oauth_cfg.RoleBinding(
+                subjects=[
+                    secret_mgmt.oauth_cfg.Subject(
+                        type=secret_mgmt.oauth_cfg.SubjectType.GROUP,
+                        name='my-team',
+                    ),
+                ],
+                roles=['writer'],
+            ),
+        ],
+    )
+    identifier = dm.OAuthUserIdentifier(username=SUB, issuer=ISSUER, groups=['other-team'])
+    role_bindings = list(middleware.auth.find_oauth_role_bindings(cfg, identifier))
+
+    assert role_bindings == []
+
+
+@pytest.mark.asyncio
+async def test_verify_oidc_token_includes_groups(rsa_key_pair, jwks_client_mock):
+    private_key, _ = rsa_key_pair
+    cfg = secret_mgmt.oauth_cfg.OAuthCfg(
+        name='test',
+        type=secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
+        api_url=ISSUER,
+        audiences=[AUDIENCE],
+        groups_claim='groups',
+    )
+
+    now = datetime.datetime.now(tz=datetime.timezone.utc)
+    private_pem = private_key.private_bytes(
+        cryptography.hazmat.primitives.serialization.Encoding.PEM,
+        cryptography.hazmat.primitives.serialization.PrivateFormat.PKCS8,
+        cryptography.hazmat.primitives.serialization.NoEncryption(),
+    )
+    token = jwt.encode(
+        {
+            'iss': ISSUER,
+            'sub': SUB,
+            'aud': AUDIENCE,
+            'iat': int(now.timestamp()),
+            'exp': int((now + datetime.timedelta(hours=1)).timestamp()),
+            'groups': ['my-team', 'other-team'],
+        },
+        private_pem,
+        algorithm=ALGORITHM,
+    )
+
+    with unittest.mock.patch(
+        'middleware.auth._get_jwks_client',
+        return_value=jwks_client_mock,
+    ):
+        result = await middleware.auth.verify_oidc_token(token=token, oidc_cfg=cfg)
+
+    assert result.groups == ['my-team', 'other-team']
+
+
+@pytest.mark.asyncio
+async def test_verify_oidc_token_groups_default_empty(rsa_key_pair, oidc_cfg, jwks_client_mock):
+    private_key, _ = rsa_key_pair
+    token = make_token(private_key)  # no groups claim
+
+    with unittest.mock.patch(
+        'middleware.auth._get_jwks_client',
+        return_value=jwks_client_mock,
+    ):
+        result = await middleware.auth.verify_oidc_token(token=token, oidc_cfg=oidc_cfg)
+
+    assert result.groups == []
+
+
+@pytest.mark.asyncio
+async def test_verify_oidc_token_custom_username_claim(rsa_key_pair, jwks_client_mock):
+    private_key, _ = rsa_key_pair
+    cfg = secret_mgmt.oauth_cfg.OAuthCfg(
+        name='test',
+        type=secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
+        api_url=ISSUER,
+        audiences=[AUDIENCE],
+        username_claim='email',
+    )
+
+    now = datetime.datetime.now(tz=datetime.timezone.utc)
+    private_pem = private_key.private_bytes(
+        cryptography.hazmat.primitives.serialization.Encoding.PEM,
+        cryptography.hazmat.primitives.serialization.PrivateFormat.PKCS8,
+        cryptography.hazmat.primitives.serialization.NoEncryption(),
+    )
+    token = jwt.encode(
+        {
+            'iss': ISSUER,
+            'sub': SUB,
+            'aud': AUDIENCE,
+            'iat': int(now.timestamp()),
+            'exp': int((now + datetime.timedelta(hours=1)).timestamp()),
+            'email': 'user@example.com',
+        },
+        private_pem,
+        algorithm=ALGORITHM,
+    )
+
+    with unittest.mock.patch(
+        'middleware.auth._get_jwks_client',
+        return_value=jwks_client_mock,
+    ):
+        result = await middleware.auth.verify_oidc_token(token=token, oidc_cfg=cfg)
+
+    assert result.username == 'user@example.com'
+
+
+@pytest.mark.asyncio
+async def test_verify_oidc_token_missing_username_claim(rsa_key_pair, jwks_client_mock):
+    private_key, _ = rsa_key_pair
+    cfg = secret_mgmt.oauth_cfg.OAuthCfg(
+        name='test',
+        type=secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
+        api_url=ISSUER,
+        audiences=[AUDIENCE],
+        username_claim='email',
+    )
+
+    now = datetime.datetime.now(tz=datetime.timezone.utc)
+    private_pem = private_key.private_bytes(
+        cryptography.hazmat.primitives.serialization.Encoding.PEM,
+        cryptography.hazmat.primitives.serialization.PrivateFormat.PKCS8,
+        cryptography.hazmat.primitives.serialization.NoEncryption(),
+    )
+    token = jwt.encode(
+        {
+            'iss': ISSUER,
+            'sub': SUB,
+            'aud': AUDIENCE,
+            'iat': int(now.timestamp()),
+            'exp': int((now + datetime.timedelta(hours=1)).timestamp()),
+            # no 'email' claim
+        },
+        private_pem,
+        algorithm=ALGORITHM,
+    )
+
+    with unittest.mock.patch(
+        'middleware.auth._get_jwks_client',
+        return_value=jwks_client_mock,
+    ):
+        with pytest.raises(aiohttp.web.HTTPUnauthorized):
+            await middleware.auth.verify_oidc_token(token=token, oidc_cfg=cfg)
+
+
+@pytest.mark.asyncio
+async def test_verify_oidc_token_rejects_non_string_groups(rsa_key_pair, jwks_client_mock):
+    private_key, _ = rsa_key_pair
+    cfg = secret_mgmt.oauth_cfg.OAuthCfg(
+        name='test',
+        type=secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
+        api_url=ISSUER,
+        audiences=[AUDIENCE],
+    )
+
+    now = datetime.datetime.now(tz=datetime.timezone.utc)
+    private_pem = private_key.private_bytes(
+        cryptography.hazmat.primitives.serialization.Encoding.PEM,
+        cryptography.hazmat.primitives.serialization.PrivateFormat.PKCS8,
+        cryptography.hazmat.primitives.serialization.NoEncryption(),
+    )
+
+    for bad_groups in (['valid', 42], 'devs'):
+        token = jwt.encode(
+            {
+                'iss': ISSUER,
+                'sub': SUB,
+                'aud': AUDIENCE,
+                'iat': int(now.timestamp()),
+                'exp': int((now + datetime.timedelta(hours=1)).timestamp()),
+                'groups': bad_groups,
+            },
+            private_pem,
+            algorithm=ALGORITHM,
+        )
+        with unittest.mock.patch(
+            'middleware.auth._get_jwks_client',
+            return_value=jwks_client_mock,
+        ):
+            with pytest.raises(aiohttp.web.HTTPUnauthorized):
+                await middleware.auth.verify_oidc_token(token=token, oidc_cfg=cfg)
+
+
+@pytest.mark.asyncio
+async def test_verify_oidc_token_rejects_non_string_username(rsa_key_pair, jwks_client_mock):
+    private_key, _ = rsa_key_pair
+    cfg = secret_mgmt.oauth_cfg.OAuthCfg(
+        name='test',
+        type=secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
+        api_url=ISSUER,
+        audiences=[AUDIENCE],
+        username_claim='id',
+    )
+
+    now = datetime.datetime.now(tz=datetime.timezone.utc)
+    private_pem = private_key.private_bytes(
+        cryptography.hazmat.primitives.serialization.Encoding.PEM,
+        cryptography.hazmat.primitives.serialization.PrivateFormat.PKCS8,
+        cryptography.hazmat.primitives.serialization.NoEncryption(),
+    )
+    token = jwt.encode(
+        {
+            'iss': ISSUER,
+            'sub': SUB,
+            'aud': AUDIENCE,
+            'iat': int(now.timestamp()),
+            'exp': int((now + datetime.timedelta(hours=1)).timestamp()),
+            'id': 42,
+        },
+        private_pem,
+        algorithm=ALGORITHM,
+    )
+    with unittest.mock.patch(
+        'middleware.auth._get_jwks_client',
+        return_value=jwks_client_mock,
+    ):
+        with pytest.raises(aiohttp.web.HTTPUnauthorized):
+            await middleware.auth.verify_oidc_token(token=token, oidc_cfg=cfg)
+
+
+@pytest.mark.asyncio
+async def test_verify_oidc_token_requires_sub_claim(rsa_key_pair, jwks_client_mock):
+    private_key, _ = rsa_key_pair
+    cfg = secret_mgmt.oauth_cfg.OAuthCfg(
+        name='test',
+        type=secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
+        api_url=ISSUER,
+        audiences=[AUDIENCE],
+        username_claim='email',
+    )
+
+    now = datetime.datetime.now(tz=datetime.timezone.utc)
+    private_pem = private_key.private_bytes(
+        cryptography.hazmat.primitives.serialization.Encoding.PEM,
+        cryptography.hazmat.primitives.serialization.PrivateFormat.PKCS8,
+        cryptography.hazmat.primitives.serialization.NoEncryption(),
+    )
+    # token has custom username_claim but no 'sub'
+    token = jwt.encode(
+        {
+            'iss': ISSUER,
+            'aud': AUDIENCE,
+            'iat': int(now.timestamp()),
+            'exp': int((now + datetime.timedelta(hours=1)).timestamp()),
+            'email': 'user@example.com',
+        },
+        private_pem,
+        algorithm=ALGORITHM,
+    )
+    with unittest.mock.patch(
+        'middleware.auth._get_jwks_client',
+        return_value=jwks_client_mock,
+    ):
+        with pytest.raises(aiohttp.web.HTTPUnauthorized):
+            await middleware.auth.verify_oidc_token(token=token, oidc_cfg=cfg)
+
+
+def test_legacy_oidc_digest_migrated_on_relogin():
+    identifier = dm.OAuthUserIdentifier(
+        username=SUB,
+        issuer=ISSUER,
+        groups=[],
+    )
+
+    legacy_normalised = f'sub:{SUB}_issuer:{ISSUER}'
+    legacy_digest = hashlib.sha1(
+        legacy_normalised.encode('utf-8'),
+        usedforsecurity=False,
+    ).hexdigest()
+
+    # Simulate a legacy row
+    legacy_row = dm.UserIdentifiers()
+    legacy_row.type = secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC
+    legacy_row.identifier = {'sub': SUB, 'issuer': ISSUER}
+    legacy_row.identifier_normalised_digest = legacy_digest
+
+    assert legacy_row.identifier_normalised_digest == legacy_digest
+    assert legacy_row.identifier_normalised_digest != identifier.normalised_digest
+
+    # Apply migration (mirrors auth.py login path)
+    legacy_row.identifier = util.dict_serialisation(identifier)
+    legacy_row.identifier_normalised_digest = identifier.normalised_digest
+
+    assert legacy_row.identifier_normalised_digest == identifier.normalised_digest
+    assert legacy_row.identifier == {'username': SUB, 'issuer': ISSUER, 'groups': []}

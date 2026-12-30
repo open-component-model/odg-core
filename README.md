@@ -123,7 +123,7 @@ kubectl create token <extension-sa> -n odg --audience=odg-delivery-service --dur
 ODG_SA_TOKEN_PATH=/tmp/odg-sa-token uv run python -m <extension>
 ```
 
-Replace `<extension-sa>` with the ServiceAccount name (e.g. `artefact-enumerator`) and `<extension>` with the module name (e.g. `artefact_enumerator`). The `--audience` must match the `audiences` list in the delivery-service's `OidcCfg` (defaults to `odg-delivery-service`).
+Replace `<extension-sa>` with the ServiceAccount name (e.g. `artefact-enumerator`) and `<extension>` with the module name (e.g. `artefact_enumerator`). The `--audience` must match the `audiences` of the `oauth-cfg` entry of type `oidc` (the auto-derived `k8s-cluster` entry uses `odg-delivery-service`).
 
 **Against a locally-run delivery-service with auth disabled (no cluster):**
 

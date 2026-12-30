@@ -231,7 +231,9 @@ async def test_auth_login_denied_unknown_provider(auth_client, monkeypatch):
 
 async def test_auth_login_success(auth_client, monkeypatch):
     secret_factory = unittest.mock.Mock()
-    secret_factory.oauth_cfg.return_value = [object()]
+    secret_factory.oauth_cfg.return_value = [
+        types.SimpleNamespace(type=secret_mgmt.oauth_cfg.OAuthCfgTypes.GITHUB),
+    ]
     monkeypatch.setattr(middleware.auth.ctx_util, 'secret_factory', lambda: secret_factory)
     monkeypatch.setattr(
         middleware.auth,
