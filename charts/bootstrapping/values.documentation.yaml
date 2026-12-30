@@ -1067,7 +1067,12 @@ github_mappings:
     api_url: ""
 
 
-# @section sprints used to align due-dates of findings
+# @section sprints used to align due-dates of findings (optional). If neither sprints nor
+# features_cfg.sprints is configured, ODG falls back to a 1-day sprint cadence, i.e. it behaves as
+# if features_cfg.sprints were set to sprint_name_pattern: "%Y-%m-%d", days_per_sprint: 1,
+# cycles: 1 and offset: 0. Each day is one sprint named after its end date (e.g. "2026-12-13").
+# Findings are then due on the day calculated from their SLA, and the issue replicator creates one
+# GitHub milestone per day that has findings (e.g. "sprint-2026-12-13")
 sprints:
   # @param sprints.meta
   meta:
@@ -1309,8 +1314,9 @@ features_cfg:
     #   api_url: https://api.github.com
     githubMappingsRelpath: ""
 
-  # @param features_cfg.sprints the sprints are used to align due-dates of findings. If the sprints
-  # are already specified via top-level sprints configuration, this entry can be omitted
+  # @param features_cfg.sprints (optional) the sprints are used to align due-dates of findings. If
+  # the sprints are already specified via top-level sprints configuration, this entry can be
+  # omitted. If neither is configured, a 1-day sprint cadence is used (see sprints section)
   sprints:
     # @param features_cfg.sprints.sprint_name_pattern the pattern used to dynamically format the
     # sprint name based on the sprint's end date. Format codes are passed-through to Python
