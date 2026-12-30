@@ -1,3 +1,4 @@
+import base64
 import collections.abc
 import dataclasses
 import hashlib
@@ -18,6 +19,7 @@ import ocm
 import ocm.iter
 import ocm.oci
 import ocm.retrieve_async
+import requests
 import requests.exceptions
 import structlog
 import tarutil
@@ -27,6 +29,7 @@ import odg.labels
 import odg.model
 import secret_mgmt
 import secret_mgmt.aws
+import secret_mgmt.http
 import util
 
 logger = structlog.get_logger(__name__)
@@ -103,6 +106,101 @@ class BlobDescriptor:
     digest: str | None = None
     media_type: str | None = None
     name: str | None = None
+
+
+def _iter_blob_descriptors_for_http(
+    http_access: ocm.HTTPAccess,
+    secret_factory: secret_mgmt.SecretFactory,
+    chunk_size: int = 8192,
+) -> collections.abc.Generator[BlobDescriptor, None, None]:
+    verb = (http_access.verb or 'GET').upper()
+    body = base64.b64decode(http_access.body) if http_access.body else None
+    name = http_access.url.rstrip('/').rsplit('/', 1)[-1]
+
+    # _last_response captures headers from the most recent request so callers can read
+    # Content-Type and Content-Length without a separate probe request.
+    _last_response: requests.Response | None = None
+
+    def fetch() -> collections.abc.Iterator[bytes]:
+        nonlocal _last_response
+        headers = dict(http_access.header or {})
+        basic_auth = None
+        cert = None
+        verify = True
+        tls_tempfiles = []
+        if http_cfg := secret_mgmt.http.find_cfg(
+            secret_factory=secret_factory,
+            url=http_access.url,
+        ):
+            basic_auth, auth_headers = http_cfg.auth_config()
+            headers |= auth_headers
+            cert, verify, tls_tempfiles = http_cfg.tls_config()
+
+        try:
+            res = requests.request(
+                method=verb,
+                url=http_access.url,
+                headers=headers,
+                data=body,
+                auth=basic_auth,
+                cert=cert,
+                verify=verify,
+                stream=True,
+                allow_redirects=not http_access.noRedirect,
+                timeout=(30, 300),
+            )
+        finally:
+            for file in tls_tempfiles:
+                os.unlink(file)
+
+        res.raise_for_status()
+        _last_response = res
+        yield from res.iter_content(chunk_size=chunk_size)
+
+    tmp = tempfile.NamedTemporaryFile(delete=False)
+    tmp_path = tmp.name
+    try:
+        for chunk in _fetch_blob_with_retries(fetch=fetch, name=name, size=0):
+            tmp.write(chunk)
+        tmp.close()
+    except Exception:
+        tmp.close()
+        os.unlink(tmp_path)
+        raise
+
+    res = _last_response
+    media_type = (
+        http_access.mediaType or res.headers.get('Content-Type') or 'application/octet-stream'
+    )
+    size = os.path.getsize(tmp_path)
+
+    _tempfile_consumed = False
+
+    def fetch_with_replay() -> collections.abc.Iterator[bytes]:
+        nonlocal _tempfile_consumed
+        if _tempfile_consumed:
+            yield from fetch()
+            return
+
+        try:
+            with open(tmp_path, 'rb') as f:
+                while chunk := f.read(chunk_size):
+                    yield chunk
+        finally:
+            _tempfile_consumed = True
+            if os.path.exists(tmp_path):
+                os.unlink(tmp_path)
+
+    yield BlobDescriptor(
+        content=_fetch_blob_with_retries(
+            fetch=fetch_with_replay,
+            name=name,
+            size=size,
+        ),
+        size=size,
+        media_type=media_type,
+        name=name,
+    )
 
 
 def _iter_blob_descriptors_for_manifest(
@@ -370,7 +468,13 @@ def iter_blob_descriptors(
         audit_component=component,
     )
 
-    if access.type is ocm.AccessType.OCI_REGISTRY:
+    if access.type is ocm.AccessType.HTTP:
+        return _iter_blob_descriptors_for_http(
+            http_access=access,
+            secret_factory=secret_factory,
+        )
+
+    elif access.type is ocm.AccessType.OCI_REGISTRY:
         access: ocm.OciAccess
 
         return _iter_blob_descriptors_for_manifest(

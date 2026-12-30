@@ -88,6 +88,8 @@ spec:
               mountPath: /secrets/github
             - name: github-app
               mountPath: /secrets/github-app
+            - name: http
+              mountPath: /secrets/http
             - name: oci-registry
               mountPath: /secrets/oci-registry
             {{- if $cacheEnabled }}
@@ -134,6 +136,10 @@ spec:
             secretName: secret-factory-github-app
             defaultMode: 288 # octal 0440: owner+group read-only
             optional: true
+        - name: http
+          secret:
+            secretName: secret-factory-http
+            optional: true # http credentials are optional
         - name: oci-registry
           secret:
             secretName: secret-factory-oci-registry

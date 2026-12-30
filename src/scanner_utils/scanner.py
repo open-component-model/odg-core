@@ -155,7 +155,10 @@ class Scanner(abc.ABC):
 
         target = self.decide_route(evidence)
 
-        if target is scanner_utils.model.ScanTarget.SBOM:
+        if (
+            target is scanner_utils.model.ScanTarget.SBOM
+            and access.type is ocm.AccessType.OCI_REGISTRY
+        ):
             logger.info(f'scan route: target={target.value!r} {evidence=}')
             sbom = _fetch_oci_sbom(access=access, oci_client=oci_client)
             if sbom is None:
@@ -190,6 +193,8 @@ class Scanner(abc.ABC):
             evidence.is_tar = ocm_util.is_tar_archive(blob_descriptor, resource_node.resource)
             target = self.decide_route(evidence)
             logger.info(f'scan route: target={target.value!r} {evidence=}')
+            if target is scanner_utils.model.ScanTarget.SBOM:
+                return self.scan_sbom(json.loads(b''.join(blob_descriptor.content)))
             if target is scanner_utils.model.ScanTarget.OCI_IMAGE_ARCHIVE:
                 return self.scan_oci_image_archive_stream(blob_descriptor, is_tar=evidence.is_tar)
             if target is scanner_utils.model.ScanTarget.FILE:
