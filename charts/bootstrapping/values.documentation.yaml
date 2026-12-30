@@ -2035,9 +2035,8 @@ secrets:
               # - github-user: name is matched as a regex against the username (GitHub only)
               # - github-org: name is expected as <org-name> (exact, used to query GitHub API)
               # - github-team: name is expected as <org-name>/<team-slug> (exact, used to query GitHub API)
-              # - oauth-group: name is matched as a regex against each value in the groups_claim list
-              # - oauth-sub: name is matched as a regex against the username_claim value
-              # - oidc-sub: name is matched as a regex against the sub claim of the token (oidc only)
+              # - group: name is matched as a regex against each value in the groups_claim list
+              # - sub: name is matched as a regex against the username_claim value
             - type: ""
               # @param secrets.oauth-cfg.<name>.role_bindings[].subjects[].name the name of the subject.
               # Interpreted as a Python regex (re.fullmatch): plain names (e.g. "alice") match

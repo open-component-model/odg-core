@@ -188,11 +188,15 @@ def iter_oauth_role_bindings(
     # manager has no stored token to call the userinfo endpoint. a user removed from a group
     # retains the derived role until their next login (or until their refresh token expires).
     for oauth_cfg in oauth_cfgs:
-        # derive expected issuer from well_known_url (per RFC 8414: issuer + "/.well-known/...")
-        expected_issuer = oauth_cfg.well_known_url.removesuffix('/.well-known/openid-configuration')
+        if oauth_cfg.type is secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC:
+            if identifier.issuer != oauth_cfg.issuer:
+                continue
+        else:
+            # derive expected issuer from well_known_url (per RFC 8414: issuer + "/.well-known/...")
+            issuer = oauth_cfg.well_known_url.removesuffix('/.well-known/openid-configuration')
 
-        if identifier.issuer != expected_issuer:
-            continue
+            if identifier.issuer != issuer:
+                continue
 
         def find_subject(
             subjects: list[secret_mgmt.oauth_cfg.Subject],
@@ -299,16 +303,6 @@ def update_oauth_role_bindings(
         )
     ]
 
-    filtered_cfgs = [
-        oauth_cfg
-        for oauth_cfg in oauth_cfgs
-        if oauth_cfg.type
-        in (
-            secret_mgmt.oauth_cfg.OAuthCfgTypes.OAUTH,
-            secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
-        )
-    ]
-
     new_role_bindings = set()
 
     for identifier in identifiers:
@@ -317,6 +311,8 @@ def update_oauth_role_bindings(
             secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
         ):
             continue
+
+        filtered_cfgs = [oauth_cfg for oauth_cfg in oauth_cfgs if oauth_cfg.type == identifier.type]
 
         deserialised_identifier = identifier.deserialised_identifier
 

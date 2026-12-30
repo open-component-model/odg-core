@@ -162,7 +162,7 @@ secrets:
         - roles:
             - reader # reader, writer, admin
           subjects:
-            - type: oidc-sub
+            - type: sub
               name: ... # sub claim value or regex (e.g. system:serviceaccount:default:my-sa)
   signing-cfg:
     primary:

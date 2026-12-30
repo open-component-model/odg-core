@@ -61,10 +61,17 @@ class OAuthCfg:
     type: OAuthCfgTypes = OAuthCfgTypes.OAUTH
 
     def __post_init__(self):
+        if not self.well_known_url:
+            self.well_known_url = util.urljoin(self.api_url, '.well-known/openid-configuration')
+
         if self.type is OAuthCfgTypes.OIDC:
             if not self.api_url.startswith('https://'):
                 raise ValueError(
                     f'oidc OAuthCfg api_url (issuer) must use HTTPS, got: {self.api_url!r}',
+                )
+            if not self.well_known_url.startswith('https://'):
+                raise ValueError(
+                    f'oidc OAuthCfg well_known_url must use HTTPS, got: {self.well_known_url!r}',
                 )
             if not self.audiences:
                 raise ValueError(f'oidc OAuthCfg {self.name!r} requires at least one audience')
@@ -72,9 +79,6 @@ class OAuthCfg:
             raise ValueError(
                 f'{self.type} OAuthCfg {self.name!r} requires client_id and client_secret',
             )
-
-        if not self.well_known_url:
-            self.well_known_url = util.urljoin(self.api_url, '.well-known/openid-configuration')
 
     @property
     def normalised_domain(self) -> str:

@@ -462,10 +462,21 @@ async def find_oauth_identifier(
             text=f'userinfo response is missing claim {oauth_cfg.username_claim}',
         )
 
+    groups_raw = userinfo.get(oauth_cfg.groups_claim) or []
+    if not isinstance(groups_raw, list) or not all(isinstance(group, str) for group in groups_raw):
+        logger.warning(
+            'OIDC groups claim is not a list of strings',
+            groups_claim=oauth_cfg.groups_claim,
+            issuer=issuer,
+        )
+        raise aiohttp.web.HTTPUnauthorized
+    else:
+        groups = groups_raw
+
     return dm.OAuthUserIdentifier(
         username=username,
-        groups=userinfo.get(oauth_cfg.groups_claim, []),
         issuer=issuer,
+        groups=groups,
     )
 
 
@@ -657,10 +668,21 @@ async def verify_oidc_token(
         logger.warning(f'OIDC token verification failed for {oidc_cfg.issuer=}: {e}')
         raise aiohttp.web.HTTPUnauthorized
 
+    groups_raw = claims.get(oidc_cfg.groups_claim) or []
+    if not isinstance(groups_raw, list) or not all(isinstance(group, str) for group in groups_raw):
+        logger.warning(
+            'OIDC groups claim is not a list of strings',
+            groups_claim=oidc_cfg.groups_claim,
+            issuer=oidc_cfg.issuer,
+        )
+        raise aiohttp.web.HTTPUnauthorized
+    else:
+        groups = groups_raw
+
     return dm.OAuthUserIdentifier(
         username=claims[oidc_cfg.username_claim],
         issuer=oidc_cfg.issuer,
-        groups=claims.get(oidc_cfg.groups_claim, []),
+        groups=groups,
     )
 
 
