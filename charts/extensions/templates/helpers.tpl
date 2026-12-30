@@ -193,8 +193,9 @@ delivery-service TCP 8080+5000 to the delivery-service pods in the release
                  namespace (Service port pre-DNAT vs container port post-DNAT).
 postgres         (optional, needs.postgres) TCP 5432 to the delivery DB. Matches
                  the in-cluster postgres pods by default (label pair
-                 app.kubernetes.io/name=postgresql + component=primary is stable
-                 across delivery-db deployments); out-of-cluster databases stay
+                 app.kubernetes.io/name=postgresql + component=primary, override
+                 via global.netpol.dbPodLabels for other Postgres deployments);
+                 out-of-cluster databases stay
                  reachable by adding CIDRs via global.netpol.postgresCidrs.
 internet         (optional, needs.internet) TCP 443 to 0.0.0.0/0. Without L7/DNS-aware
                  egress filtering in the CNI this cannot be narrowed by hostname; the
@@ -257,6 +258,7 @@ Intended use inside the pod template's labels of DB-consuming workloads:
 {{- $dnsPorts := list 53 8053 5353 -}}
 {{- $dnsNodeLocalIps := list "169.254.20.10" -}}
 {{- $postgresCidrs := list -}}
+{{- $dbPodLabels := dict "app.kubernetes.io/name" "postgresql" "app.kubernetes.io/component" "primary" -}}
 {{- $otlpLabels := dict "app.kubernetes.io/name" "opentelemetry-collector" -}}
 {{- $extraEgress := list -}}
 {{- with ($ctx.Values.global).netpol -}}
@@ -264,6 +266,7 @@ Intended use inside the pod template's labels of DB-consuming workloads:
 {{- with .dnsPorts -}}{{- $dnsPorts = . -}}{{- end -}}
 {{- if hasKey . "dnsNodeLocalIps" -}}{{- $dnsNodeLocalIps = .dnsNodeLocalIps -}}{{- end -}}
 {{- with .postgresCidrs -}}{{- $postgresCidrs = . -}}{{- end -}}
+{{- with .dbPodLabels -}}{{- $dbPodLabels = . -}}{{- end -}}
 {{- with .otlpCollectorLabels -}}{{- $otlpLabels = . -}}{{- end -}}
 {{- with .extraEgress -}}{{- $extraEgress = . -}}{{- end -}}
 {{- end -}}
@@ -341,8 +344,7 @@ spec:
     - to:
         - podSelector:
             matchLabels:
-              app.kubernetes.io/name: postgresql
-              app.kubernetes.io/component: primary
+              {{- toYaml $dbPodLabels | nindent 14 }}
         {{- range $cidr := $postgresCidrs }}
         - ipBlock:
             cidr: {{ $cidr | quote }}

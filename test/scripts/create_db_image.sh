@@ -15,7 +15,7 @@ set -euo pipefail
 # ---------------------------------------------------------------------------
 
 DB_PATH=""
-PG_IMAGE="postgres:17"
+PG_IMAGE="postgres:18"
 TAG="odg-test-db:latest"
 PG_USER="${ODG_TEST_DB_USER:-odg-user}"
 PG_PASSWORD="${ODG_TEST_DB_PASSWORD:-changeme}"

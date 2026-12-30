@@ -52,7 +52,7 @@ test/scripts/create_db_image.sh --db data/delivery-db-backup/2026-10-26
 ```
 
 What the script does:
-1. Starts a `postgres:17` container with `PGDATA=/pgdata`
+1. Starts a `postgres:18` container with `PGDATA=/pgdata`
 2. Runs `pg_restore -j4` inside the container
 3. Truncates the cache table and rewrites internal component names to their public OSS equivalents
 4. Stops Postgres cleanly, `docker commit`s the container as `odg-test-db:latest`.

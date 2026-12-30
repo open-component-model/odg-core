@@ -1,7 +1,7 @@
 """
 Testcontainers-based PostgreSQL setup for test scripts.
 
-Starts a postgres:16 container, waits for it to be ready, and optionally
+Starts a postgres container, waits for it to be ready, and optionally
 restores/saves pg_dump snapshots by path.
 
 Usage:

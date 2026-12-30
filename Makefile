@@ -265,7 +265,7 @@ run-db:
 		-e "POSTGRES_PASSWORD=$(DB_PASSWORD)" \
 		-e "POSTGRES_DB=$(DB_NAME)" \
 		-p "$(DB_PORT):5432" \
-		postgres:16
+		postgres:18
 
 # Run development server
 run:

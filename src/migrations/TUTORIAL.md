@@ -27,7 +27,7 @@ docker run --rm -d \
     --name alembic-tutorial-db \
     -e POSTGRES_PASSWORD=password-123 \
     -p 55432:5432 \
-    postgres:17
+    postgres:18
 ```
 
 The connection string is:
