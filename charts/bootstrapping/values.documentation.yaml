@@ -1994,12 +1994,12 @@ secrets:
       # @param secrets.oauth-cfg.<name>.scope the scope requested during login; defaults to "openid"
       # (github/oauth only)
       scope: openid
-      # @param secrets.oauth-cfg.<name>.username_claim claim in the userinfo response whose value is
-      # used as the user's unique identifier; defaults to "sub" (oauth only)
+      # @param secrets.oauth-cfg.<name>.username_claim claim used as the user's unique identifier;
+      # read from the userinfo response (oauth) or the JWT claims (oidc); defaults to "sub"
       username_claim: sub
-      # @param secrets.oauth-cfg.<name>.groups_claim claim in the userinfo response that contains the
-      # list of groups the user belongs to; used for role binding matching with type "oauth-group";
-      # defaults to "groups" (oauth only)
+      # @param secrets.oauth-cfg.<name>.groups_claim claim that contains the list of groups the user
+      # belongs to; read from the userinfo response (oauth) or the JWT claims (oidc); used for role
+      # binding matching with type "group"; defaults to "groups"
       groups_claim: groups
       # @param secrets.oauth-cfg.<name>.audiences list of accepted audience values in the token's
       # aud claim (oidc only, required)
