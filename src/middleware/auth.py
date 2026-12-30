@@ -1200,6 +1200,7 @@ class OAuthLogin(aiohttp.web.View):
         # Migrate legacy OIDC rows whose digest was produced by the former OidcIdentifier
         # (normalised: `sub:<sub>_issuer:<issuer>`) rather than OAuthUserIdentifier
         # (`username:<username>_issuer:<issuer>`). Without this, re-login creates a new user.
+        old_identifier = None
         if user_idp is None and idp_type is secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC:
             legacy_normalised = f'sub:{user_identifier.username}_issuer:{user_identifier.issuer}'
             legacy_digest = hashlib.sha1(
@@ -1214,6 +1215,7 @@ class OAuthLogin(aiohttp.web.View):
                 },
             )
             if user_idp is not None:
+                old_identifier = user_idp.identifier
                 user_idp.identifier = util.dict_serialisation(user_identifier)
                 user_idp.identifier_normalised_digest = user_identifier.normalised_digest
 
@@ -1249,7 +1251,8 @@ class OAuthLogin(aiohttp.web.View):
                     secret_mgmt.oauth_cfg.OAuthCfgTypes.OAUTH,
                     secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC,
                 ):
-                    old_identifier = user_idp.identifier
+                    if old_identifier is None:
+                        old_identifier = user_idp.identifier
                     # update non-identifying properties, e.g. assigned groups
                     user_idp.identifier = util.dict_serialisation(user_identifier)
 
