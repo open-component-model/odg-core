@@ -667,7 +667,7 @@ async def verify_oidc_token(
             issuer=oidc_cfg.issuer,
             audience=oidc_cfg.audiences,
             leeway=OIDC_TOKEN_LEEWAY,
-            options={'require': ['exp', 'iat', 'iss', 'aud', oidc_cfg.username_claim]},
+            options={'require': ['exp', 'iat', 'iss', 'sub', 'aud', oidc_cfg.username_claim]},
         )
     except aiohttp.web.HTTPUnauthorized:
         raise
@@ -1196,6 +1196,26 @@ class OAuthLogin(aiohttp.web.View):
                 'identifier_normalised_digest': user_identifier.normalised_digest,
             },
         )
+
+        # Migrate legacy OIDC rows whose digest was produced by the former OidcIdentifier
+        # (normalised: `sub:<sub>_issuer:<issuer>`) rather than OAuthUserIdentifier
+        # (`username:<username>_issuer:<issuer>`). Without this, re-login creates a new user.
+        if user_idp is None and idp_type is secret_mgmt.oauth_cfg.OAuthCfgTypes.OIDC:
+            legacy_normalised = f'sub:{user_identifier.username}_issuer:{user_identifier.issuer}'
+            legacy_digest = hashlib.sha1(
+                legacy_normalised.encode('utf-8'),
+                usedforsecurity=False,
+            ).hexdigest()
+            user_idp = await db_session.get(
+                dm.UserIdentifiers,
+                {
+                    'type': idp_type,
+                    'identifier_normalised_digest': legacy_digest,
+                },
+            )
+            if user_idp is not None:
+                user_idp.identifier = util.dict_serialisation(user_identifier)
+                user_idp.identifier_normalised_digest = user_identifier.normalised_digest
 
         role_bindings = util.dict_serialisation(
             set(
