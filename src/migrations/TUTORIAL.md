@@ -94,7 +94,6 @@ INSERT INTO cache (
     costs,
     size,
     value,
-    read_count,
     revision
 ) VALUES (
     '00000000000000000000000000000001',
@@ -102,7 +101,6 @@ INSERT INTO cache (
     1,
     5,
     '\x68656c6c6f',
-    0,
     0
 );
 ```
